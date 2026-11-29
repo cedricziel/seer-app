@@ -196,15 +196,15 @@ struct MainTabView: View {
     }
 
     #if !os(tvOS)
-        /// Hardware-keyboard tab switching. Hidden from accessibility and from
-        /// hit testing; only the key equivalents are live.
+        /// Hardware-keyboard tab switching. Zero-sized and non-interactive:
+        /// only the key equivalents are live.
         private var tabShortcutButtons: some View {
-            Group {
-                ForEach(Array(FlowmarkURLRouter.AppTab.allCases.enumerated()), id: \.offset) { index, tab in
+            ZStack {
+                ForEach(Self.shortcutTabs.indices, id: \.self) { index in
                     Button("Tab \(index + 1)") {
-                        flowmarkRouter.selectedTab = tab
+                        flowmarkRouter.selectedTab = Self.shortcutTabs[index]
                     }
-                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    .keyboardShortcut(Self.shortcutKey(for: index), modifiers: .command)
                 }
 
                 Button("Search") {
@@ -212,9 +212,24 @@ struct MainTabView: View {
                 }
                 .keyboardShortcut("f", modifiers: .command)
             }
+            .frame(width: 0, height: 0)
             .opacity(0)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
+        }
+
+        private static let shortcutTabs: [FlowmarkURLRouter.AppTab] = [
+            .library, .discover, .search, .requests, .downloads
+        ]
+
+        private static func shortcutKey(for index: Int) -> KeyEquivalent {
+            switch index {
+            case 0: "1"
+            case 1: "2"
+            case 2: "3"
+            case 3: "4"
+            default: "5"
+            }
         }
     #endif
 
