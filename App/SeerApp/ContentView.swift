@@ -192,7 +192,9 @@ struct MainTabView: View {
         #if os(iOS)
         .tabViewStyle(.sidebarAdaptable)
         #endif
+        #if !os(tvOS)
         .background { tabShortcutButtons }
+        #endif
     }
 
     #if !os(tvOS)
