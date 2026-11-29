@@ -234,8 +234,14 @@ public final class MediaItemSyncService {
         serverConfig: ServerConfiguration,
         library: CachedLibrary?
     ) async throws {
-        let serverIds = Set(serverItems.map(\.id))
         let configID = serverConfig.id
+
+        // The caller awaited the network before reaching this point. If the
+        // server was deleted meanwhile, its cache was already cleared; writing
+        // now would leave rows keyed to a server nothing can clean up.
+        guard serverExists(configID) else { return }
+
+        let serverIds = Set(serverItems.map(\.id))
 
         // Look up existing rows by (server, item id) regardless of which
         // library they were first cached under. Latest / continue-watching
@@ -410,5 +416,13 @@ public final class MediaItemSyncService {
             season.parentSeriesStoredId = seriesId
         }
         series.seasons = cachedSeasons
+    }
+
+    /// Whether the configuration that started this sync still exists.
+    private func serverExists(_ serverConfigurationID: UUID) -> Bool {
+        let descriptor = FetchDescriptor<ServerConfiguration>(
+            predicate: #Predicate { $0.id == serverConfigurationID }
+        )
+        return ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
     }
 }
