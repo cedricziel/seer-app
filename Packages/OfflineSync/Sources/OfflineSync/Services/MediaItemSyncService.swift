@@ -120,9 +120,15 @@ public final class MediaItemSyncService {
         return try modelContext.fetch(descriptor)
     }
 
-    public func getCachedItem(id: String) throws -> CachedMediaItem? {
+    /// Gets one cached item, scoped to the server that cached it.
+    ///
+    /// Media IDs repeat across servers, so an unscoped lookup can return the
+    /// wrong server's row.
+    public func getCachedItem(id: String, serverConfigurationID: UUID) throws -> CachedMediaItem? {
         let descriptor = FetchDescriptor<CachedMediaItem>(
-            predicate: #Predicate { $0.id == id }
+            predicate: #Predicate {
+                $0.id == id && $0.serverConfigurationID == serverConfigurationID
+            }
         )
         return try modelContext.fetch(descriptor).first
     }
@@ -170,10 +176,15 @@ public final class MediaItemSyncService {
 
     // MARK: - Cleanup
 
-    /// Removes items older than the specified date
-    public func removeOldItems(olderThan date: Date) throws {
+    /// Removes items older than the specified date for one server.
+    ///
+    /// Scoped by server: a global cutoff would delete recently synced rows
+    /// that merely belong to a server the user has not opened lately.
+    public func removeOldItems(olderThan date: Date, serverConfigurationID: UUID) throws {
         let descriptor = FetchDescriptor<CachedMediaItem>(
-            predicate: #Predicate { $0.lastSyncedAt < date }
+            predicate: #Predicate {
+                $0.serverConfigurationID == serverConfigurationID && $0.lastSyncedAt < date
+            }
         )
         let oldItems = try modelContext.fetch(descriptor)
         for item in oldItems {
