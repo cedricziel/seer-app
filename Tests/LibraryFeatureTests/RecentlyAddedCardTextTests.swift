@@ -41,6 +41,15 @@ final class RecentlyAddedCardTextTests: XCTestCase {
         XCTAssertEqual(text.subtitle, "S1E1")
     }
 
+    func testEmptySeriesNameFallsBackToEpisodeName() {
+        let item = makeItem(name: "Pilot", type: .episode, seriesName: "", season: 1, episode: 1)
+
+        let text = RecentlyAddedCardText(item: item)
+
+        XCTAssertEqual(text.title, "Pilot")
+        XCTAssertEqual(text.subtitle, "S1E1")
+    }
+
     func testEpisodeTitleMatchingSeriesNameIsNotDuplicated() {
         let item = makeItem(name: "The Show", type: .episode, seriesName: "The Show", season: 2, episode: 4)
 

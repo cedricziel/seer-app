@@ -20,23 +20,24 @@ struct RecentlyAddedCardText: Equatable {
             return
         }
 
-        title = item.seriesName.map { $0.isEmpty ? item.name : $0 } ?? item.name
+        let seriesName = item.seriesName.flatMap { $0.isEmpty ? nil : $0 }
+        title = seriesName ?? item.name
         guard !isUnavailableOffline else {
             subtitle = Self.unavailableOfflineText
             return
         }
-        subtitle = Self.episodeSubtitle(for: item)
+        subtitle = Self.episodeSubtitle(for: item, seriesName: seriesName)
     }
 
-    /// "S2E5 · Episode Title". The episode title is omitted when it is empty
-    /// or identical to the series name, which would otherwise read as a
-    /// duplicate of the card title.
-    private static func episodeSubtitle(for item: MediaItem) -> String? {
+    /// "S2E5 · Episode Title". The episode title is omitted when the card
+    /// title already shows it, either because there is no series name or
+    /// because the episode is named after its series.
+    private static func episodeSubtitle(for item: MediaItem, seriesName: String?) -> String? {
         var parts: [String] = []
         if let label = episodeNumberLabel(for: item) {
             parts.append(label)
         }
-        if !item.name.isEmpty, item.name != item.seriesName {
+        if let seriesName, !item.name.isEmpty, item.name != seriesName {
             parts.append(item.name)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
