@@ -11,7 +11,7 @@ extension DownloadManager: BackgroundSessionDelegate {
     ) {
         Task { @MainActor [weak self] in
             guard let self, let downloadID = await resolveDownloadID(forTask: taskIdentifier) else { return }
-            recordProgress(
+            await recordProgress(
                 downloadID: downloadID,
                 progress: progress,
                 bytesWritten: bytesWritten,
@@ -27,7 +27,13 @@ extension DownloadManager: BackgroundSessionDelegate {
         progress: Double,
         bytesWritten: Int64,
         totalBytes: Int64
-    ) {
+    ) async {
+        // A delegate callback can arrive after finalization. Writing then would
+        // reset a completed row's progress and byte count.
+        guard let download = try? await store.fetchDownload(id: downloadID),
+              download.state != .completed
+        else { return }
+
         if var existing = progressCoalescers[downloadID] {
             existing.progress = progress
             existing.bytesWritten = bytesWritten

@@ -269,13 +269,17 @@ public struct CompactDownloadButton: View {
         .accessibilityHint(accessibilityHint)
     }
 
-    /// In-flight states cancel; the remaining states start, resume or delete.
+    /// In-flight states cancel; the remaining states start or resume. A
+    /// completed download does nothing here: deleting is the full-size
+    /// button's job, where it is confirmed first.
     public func performAction() {
         switch state {
         case .downloading, .pending, .waitingForWiFi:
             onCancel()
-        case .notDownloaded, .failed, .paused, .completed:
+        case .notDownloaded, .failed, .paused:
             onDownload()
+        case .completed:
+            break
         }
     }
 

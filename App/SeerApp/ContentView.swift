@@ -56,8 +56,14 @@ struct ContentView: View {
                 wifiMonitor.refresh()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AuthSessionEvent.expired)) { notification in
-            appState.handleSessionExpired(scope: AuthSessionEvent.scope(from: notification))
+        .onReceive(
+            NotificationCenter.default.publisher(for: AuthSessionEvent.expired)
+                .receive(on: RunLoop.main)
+        ) { notification in
+            appState.handleSessionExpired(
+                scope: AuthSessionEvent.scope(from: notification),
+                serverURL: AuthSessionEvent.serverURL(from: notification)
+            )
         }
         .alert(
             "Session expired",

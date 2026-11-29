@@ -144,7 +144,7 @@ struct ServerManagementView: View {
                         if additionalServersToDelete.isEmpty {
                             Text(
                                 "Are you sure you want to delete \"\(server.name)\"? "
-                                    + "This will remove all stored credentials."
+                                    + "This removes its stored credentials, offline cache and downloads."
                             )
                         } else {
                             Text(

@@ -361,19 +361,28 @@ public final class AppState: ObservableObject {
     /// Clears only the rejected credential, keeps the configuration so the
     /// onboarding flow can offer "Sign back in" for the same server, and
     /// surfaces a message explaining why the app left the signed-in state.
-    public func handleSessionExpired(scope: AuthSessionEvent.Scope) {
-        guard let serverID = activeServerID else { return }
+    /// Events from a server other than the active one are ignored: a slow 401
+    /// from the previous server must not sign the user out of the new one.
+    public func handleSessionExpired(scope: AuthSessionEvent.Scope, serverURL: URL?) {
+        guard let server = activeServer else { return }
+        if let serverURL, !Self.matches(server, url: serverURL, scope: scope) {
+            return
+        }
 
         switch scope {
         case .jellyfin:
-            KeychainManager.shared.deleteCredential(for: serverID, key: .jellyfinAccessToken)
+            KeychainManager.shared.deleteCredential(for: server.id, key: .jellyfinAccessToken)
         case .jellyseerr:
-            KeychainManager.shared.deleteCredential(for: serverID, key: .jellyseerrAPIKey)
+            KeychainManager.shared.deleteCredential(for: server.id, key: .jellyseerrAPIKey)
             clearJellyseerrPermissions()
         }
 
         credentialRevision = UUID()
         updateAuthenticationState()
+        // Even if the Keychain refused the delete, the stored credential is
+        // known to be rejected: never leave the user in a signed-in state that
+        // will fail on every request. Re-authenticating overwrites it.
+        isAuthenticated = false
         objectWillChange.send()
 
         sessionExpiredMessage = switch scope {
@@ -382,6 +391,28 @@ public final class AppState: ObservableObject {
         case .jellyseerr:
             "Your Jellyseerr API key is no longer accepted. Reconnect Jellyseerr in Settings."
         }
+    }
+
+    /// Whether a reported URL belongs to this server's configured endpoints.
+    private static func matches(
+        _ server: ServerConfiguration,
+        url: URL,
+        scope: AuthSessionEvent.Scope
+    ) -> Bool {
+        let candidates: [URL?] = switch scope {
+        case .jellyfin: [server.jellyfinURL, server.internalJellyfinURL]
+        case .jellyseerr: [server.jellyseerrURL]
+        }
+        return candidates.compactMap(\.self).contains { sameOrigin($0, url) }
+    }
+
+    /// Host-based comparison: the app may resolve the internal or external
+    /// address for the same server, but never a different host.
+    private static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard let lhsHost = lhs.host?.lowercased(),
+              let rhsHost = rhs.host?.lowercased()
+        else { return false }
+        return lhsHost == rhsHost && lhs.port == rhs.port
     }
 
     /// Get a configuration by ID

@@ -344,7 +344,7 @@ private extension JellyfinService {
     func validateResponse(_ response: HTTPURLResponse, data: Data) throws {
         guard (200 ... 299).contains(response.statusCode) else {
             if response.statusCode == 401 {
-                AuthSessionEvent.postExpired(scope: .jellyfin)
+                AuthSessionEvent.postExpired(scope: .jellyfin, serverURL: serverURL)
                 throw JellyfinError.unauthorized
             }
             throw JellyfinError.serverError(response.statusCode, String(data: data, encoding: .utf8))
