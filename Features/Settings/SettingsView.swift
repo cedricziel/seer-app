@@ -67,6 +67,12 @@ struct SettingsView: View {
                     } label: {
                         Label("Send Feedback", systemImage: "envelope")
                     }
+
+                    NavigationLink {
+                        AcknowledgementsView()
+                    } label: {
+                        Label("Acknowledgements", systemImage: "doc.text")
+                    }
                 }
             }
             .navigationTitle("Settings")

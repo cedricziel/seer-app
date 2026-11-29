@@ -7,7 +7,7 @@ import Foundation
 /// system can render localized snippets in Siri/Shortcuts surfaces.
 public enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     /// User has not finished onboarding / is not signed in. Surfaces
-    /// to the system as "Set up Seer to use this shortcut."
+    /// to the system as "Set up Flowmark to use this shortcut."
     case needsConfiguration
 
     /// Resolved server is not reachable (network error / wrong URL).
@@ -23,13 +23,13 @@ public enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     public var localizedStringResource: LocalizedStringResource {
         switch self {
         case .needsConfiguration:
-            "Set up Seer to use this shortcut."
+            "Set up Flowmark to use this shortcut."
         case .serverNotReachable:
-            "Couldn't reach your Seer server. Try again when you're back online."
+            "Couldn't reach your Flowmark server. Try again when you're back online."
         case let .notFound(name):
             "Couldn't find \(name) on your server."
         case .jellyseerrNotConfigured:
-            "Jellyseerr isn't set up yet. Open Seer and configure it from the Discover tab."
+            "Jellyseerr isn't set up yet. Open Flowmark and configure it from the Discover tab."
         }
     }
 }

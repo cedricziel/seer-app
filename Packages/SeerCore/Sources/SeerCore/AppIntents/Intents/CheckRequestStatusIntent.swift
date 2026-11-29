@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import SwiftData
 
-/// Tier 2 intent: "Check my requests on Seer."
+/// Tier 2 intent: "Check my requests on Flowmark."
 ///
 /// Returns up to 10 cached requests, ordered by `requestedAt`
 /// descending. Reads from `CachedRequest`; returns a graceful empty
@@ -32,7 +32,7 @@ public struct CheckRequestStatusIntent: AppIntent {
             return .result(
                 value: entities,
                 dialog: IntentDialog(
-                    "No cached requests yet — open Seer's Requests tab to populate."
+                    "No cached requests yet — open Flowmark's Requests tab to populate."
                 )
             )
         }
