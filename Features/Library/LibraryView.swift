@@ -365,10 +365,11 @@ private struct LibraryContentView: View {
 
     private func latestItemCard(for item: MediaItem) -> some View {
         let downloaded = offlineDimmingEnabled ? isItemDownloaded(item) : false
+        let text = RecentlyAddedCardText(item: item, isUnavailableOffline: offlineDimmingEnabled && !downloaded)
         let card = ZStack(alignment: .topTrailing) {
             MediaCard(
-                title: item.name,
-                subtitle: latestItemSubtitle(for: item, downloaded: downloaded),
+                title: text.title,
+                subtitle: text.subtitle,
                 imageURL: viewModel.imageURL(for: item)
             )
             .frame(width: recentlyAddedCardWidth)
@@ -383,13 +384,6 @@ private struct LibraryContentView: View {
                 config: contextMenuConfig(for: item, canPlay: item.isPlayable, showDetails: false),
                 actions: contextMenuActions(for: item, canPlay: item.isPlayable)
             )
-    }
-
-    private func latestItemSubtitle(for item: MediaItem, downloaded: Bool) -> String? {
-        if offlineDimmingEnabled, !downloaded {
-            return "Not downloaded"
-        }
-        return item.year.map { String($0) }
     }
 
     private var downloadedBadge: some View {
