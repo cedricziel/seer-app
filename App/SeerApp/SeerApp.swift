@@ -1,6 +1,7 @@
 #if os(iOS)
     import BackgroundTasks
 #endif
+import Combine
 import DownloadClient
 import JellyfinClient
 import Kingfisher
@@ -8,7 +9,6 @@ import NotificationClient
 import OfflineSync
 import SeerCore
 import SwiftData
-import Combine
 import SwiftUI
 
 struct SeerApp: App {

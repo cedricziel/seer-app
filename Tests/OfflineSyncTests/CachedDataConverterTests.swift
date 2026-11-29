@@ -34,7 +34,7 @@ final class CachedDataConverterTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testConvertToUserDataPreservesEveryField() throws {
+    func testConvertToUserDataPreservesEveryField() {
         let lastPlayed = Date(timeIntervalSince1970: 1_700_000_000)
         let cached = makeCachedItem()
         cached.playbackPositionTicks = 2_400_000_000
@@ -52,12 +52,12 @@ final class CachedDataConverterTests: XCTestCase {
         XCTAssertEqual(userData.lastPlayedDate, lastPlayed)
     }
 
-    func testConvertToUserDataKeepsPositionWhenLastPlayedDateIsSet() throws {
+    func testConvertToUserDataKeepsPositionWhenLastPlayedDateIsSet() {
         // Regression: an ISO-8601 string in the last-played field failed to
         // decode and discarded the whole payload, losing resume position.
         let cached = makeCachedItem()
         cached.playbackPositionTicks = 123_456
-        cached.lastPlayedDate = Date(timeIntervalSince1970: 1_000)
+        cached.lastPlayedDate = Date(timeIntervalSince1970: 1000)
 
         let userData = converter.convertToUserData(cached)
 
@@ -65,7 +65,7 @@ final class CachedDataConverterTests: XCTestCase {
         XCTAssertNotNil(userData.lastPlayedDate)
     }
 
-    func testConvertToUserDataHandlesMissingOptionalFields() throws {
+    func testConvertToUserDataHandlesMissingOptionalFields() {
         let userData = converter.convertToUserData(makeCachedItem())
 
         XCTAssertNil(userData.playbackPositionTicks)
@@ -75,7 +75,7 @@ final class CachedDataConverterTests: XCTestCase {
         XCTAssertEqual(userData.played, false)
     }
 
-    func testConvertToMediaItemCarriesUserData() throws {
+    func testConvertToMediaItemCarriesUserData() {
         let cached = makeCachedItem()
         cached.playbackPositionTicks = 999
 

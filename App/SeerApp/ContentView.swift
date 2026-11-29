@@ -1,8 +1,8 @@
+import Combine
 import NotificationClient
 import PlaybackClient
 import SeerCore
 import SeerUI
-import Combine
 import SwiftUI
 
 struct ContentView: View {
@@ -63,7 +63,11 @@ struct ContentView: View {
             "Session expired",
             isPresented: Binding(
                 get: { appState.sessionExpiredMessage != nil },
-                set: { if !$0 { appState.sessionExpiredMessage = nil } }
+                set: {
+                    if !$0 {
+                        appState.sessionExpiredMessage = nil
+                    }
+                }
             )
         ) {
             Button("OK", role: .cancel) {}

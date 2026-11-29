@@ -540,7 +540,6 @@ public enum StreamURLBuilder {
         let audioCodec = audioStreams.first?.codec ?? "none"
         let videoResolution = videoStreams.first.map { "\($0.width ?? 0)x\($0.height ?? 0)" } ?? "unknown"
 
-
         let isCompatible = isIOSCompatible(mediaSource: mediaSource)
         let containerOK = isContainerCompatible(container)
         let videoOK = isVideoCodecCompatible(videoCodec)
