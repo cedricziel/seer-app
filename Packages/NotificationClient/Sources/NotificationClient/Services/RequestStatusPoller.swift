@@ -64,14 +64,15 @@ public actor RequestStatusPoller {
         guard !isRetired, pollingTask == nil else { return }
         isStopped = false
 
+        let interval = pollingInterval
         pollingTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 await poll()
-                if isRetired {
+                if await isRetired {
                     return
                 }
-                try? await Task.sleep(for: .seconds(pollingInterval))
+                try? await Task.sleep(for: .seconds(interval))
             }
         }
     }
