@@ -601,6 +601,81 @@ final class StreamURLBuilderTests: XCTestCase {
 
     // MARK: - Helpers
 
+    // MARK: - Transcode Profile Tests
+
+    func testBuildHLSURL_defaultsToH264InTransportStream() {
+        let url = StreamURLBuilder.buildHLSURL(
+            itemId: "item-1",
+            mediaSourceId: "source-1",
+            serverURL: serverURL,
+            accessToken: accessToken,
+            deviceID: deviceID
+        )
+
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "videoCodec" }?.value, "h264")
+        XCTAssertEqual(items.first { $0.name == "segmentContainer" }?.value, "ts")
+    }
+
+    func testBuildHLSURL_hevcProfileUsesFragmentedMP4() {
+        let url = StreamURLBuilder.buildHLSURL(
+            itemId: "item-1",
+            mediaSourceId: "source-1",
+            serverURL: serverURL,
+            accessToken: accessToken,
+            deviceID: deviceID,
+            transcode: .hevc
+        )
+
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "videoCodec" }?.value, "hevc")
+        XCTAssertEqual(items.first { $0.name == "segmentContainer" }?.value, "mp4")
+    }
+
+    func testBuildHLSURL_includesBitrateCapWhenProvided() {
+        let profile = StreamURLBuilder.TranscodeProfile(
+            videoCodec: "hevc",
+            audioCodec: "aac",
+            segmentContainer: "mp4",
+            maxVideoBitrate: 40_000_000
+        )
+
+        let url = StreamURLBuilder.buildHLSURL(
+            itemId: "item-1",
+            mediaSourceId: "source-1",
+            serverURL: serverURL,
+            accessToken: accessToken,
+            deviceID: deviceID,
+            transcode: profile
+        )
+
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "MaxStreamingBitrate" }?.value, "40000000")
+    }
+
+    func testPreferredProfile_keepsHEVCForHEVCSource() {
+        let source = createMediaSource(container: "mkv", videoCodec: "hevc", audioCodec: "eac3")
+
+        XCTAssertEqual(StreamURLBuilder.TranscodeProfile.preferred(for: source), .hevc)
+    }
+
+    func testPreferredProfile_fallsBackToH264WhenHEVCNotAllowed() {
+        let source = createMediaSource(container: "mkv", videoCodec: "hevc", audioCodec: "eac3")
+
+        let profile = StreamURLBuilder.TranscodeProfile.preferred(
+            for: source,
+            allowedVideoCodecs: ["h264"]
+        )
+
+        XCTAssertEqual(profile, .h264)
+    }
+
+    func testPreferredProfile_h264SourceStaysH264() {
+        let source = createMediaSource(container: "mkv", videoCodec: "h264", audioCodec: "aac")
+
+        XCTAssertEqual(StreamURLBuilder.TranscodeProfile.preferred(for: source), .h264)
+    }
+
     private func createMediaSource(
         id: String = "test-media-source-id",
         container: String?,

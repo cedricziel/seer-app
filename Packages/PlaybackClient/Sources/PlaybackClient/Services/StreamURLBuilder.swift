@@ -94,19 +94,16 @@ public enum StreamURLBuilder {
         deviceID: String
     ) -> (URL, StreamInfo.StreamType)? {
         if isCompatible, mediaSource.supportsDirectPlay == true {
-            print("📹 [StreamURL] Playback Method: DirectPlay (iOS-compatible format)")
             return (buildDirectPlayURL(mediaSourceId: mediaSource.id, serverURL: serverURL), .directPlay)
         }
 
         if isCompatible, let directUrl = mediaSource.directStreamUrl, mediaSource.supportsDirectStream == true {
             guard let url = URL(string: directUrl, relativeTo: serverURL) else { return nil }
-            print("📹 [StreamURL] Playback Method: DirectStream (iOS-compatible format)")
             return (url, .directStream)
         }
 
         if let transcodingUrl = mediaSource.transcodingUrl, mediaSource.supportsTranscoding == true {
             guard let url = URL(string: transcodingUrl, relativeTo: serverURL) else { return nil }
-            print("📹 [StreamURL] Playback Method: HLS (transcoding required)")
             return (url, .hls)
         }
 
@@ -117,13 +114,12 @@ public enum StreamURLBuilder {
                 mediaSourceId: mediaSource.id,
                 serverURL: serverURL,
                 accessToken: accessToken,
-                deviceID: deviceID
+                deviceID: deviceID,
+                transcode: TranscodeProfile.preferred(for: mediaSource)
             )
-            print("📹 [StreamURL] Playback Method: HLS (format incompatible, forcing transcode)")
             return (hlsURL, .hls)
         }
 
-        print("📹 [StreamURL] ❌ No suitable playback method found for media source")
         return nil
     }
 
@@ -188,6 +184,61 @@ public enum StreamURLBuilder {
             .appendingPathComponent("stream")
     }
 
+    /// Codec and container choices for a forced transcode.
+    ///
+    /// AVPlayer cannot play HEVC inside MPEG-TS, so HDR sources that must be
+    /// transcoded need fMP4. Sending `ts` for every source silently downgraded
+    /// 4K HDR titles to SDR H.264.
+    public struct TranscodeProfile: Sendable, Equatable {
+        public var videoCodec: String
+        public var audioCodec: String
+        public var segmentContainer: String
+        public var maxVideoBitrate: Int?
+
+        public init(
+            videoCodec: String,
+            audioCodec: String,
+            segmentContainer: String,
+            maxVideoBitrate: Int? = nil
+        ) {
+            self.videoCodec = videoCodec
+            self.audioCodec = audioCodec
+            self.segmentContainer = segmentContainer
+            self.maxVideoBitrate = maxVideoBitrate
+        }
+
+        /// H.264 in MPEG-TS: the widest-compatibility fallback.
+        public static let h264 = TranscodeProfile(
+            videoCodec: "h264",
+            audioCodec: "aac",
+            segmentContainer: "ts"
+        )
+
+        /// HEVC in fMP4: keeps HDR and 10-bit sources in HDR.
+        public static let hevc = TranscodeProfile(
+            videoCodec: "hevc",
+            audioCodec: "aac",
+            segmentContainer: "mp4"
+        )
+
+        /// Picks a profile that preserves the source's codec family.
+        ///
+        /// `allowedVideoCodecs` lets a platform narrow the choice; tvOS and
+        /// recent iOS/macOS hardware decode HEVC, older configurations fall
+        /// back to H.264 by omitting it.
+        public static func preferred(
+            for mediaSource: MediaSource,
+            allowedVideoCodecs: Set<String> = ["h264", "hevc", "h265"]
+        ) -> TranscodeProfile {
+            let sourceCodec = mediaSource.videoStreams.first?.codec?.lowercased()
+            let isHEVC = sourceCodec == "hevc" || sourceCodec == "h265"
+            if isHEVC, allowedVideoCodecs.contains("hevc") {
+                return .hevc
+            }
+            return .h264
+        }
+    }
+
     /// Build an HLS master playlist URL
     public static func buildHLSURL(
         itemId: String,
@@ -196,7 +247,8 @@ public enum StreamURLBuilder {
         accessToken: String,
         deviceID: String,
         audioStreamIndex: Int? = nil,
-        subtitleStreamIndex: Int? = nil
+        subtitleStreamIndex: Int? = nil,
+        transcode: TranscodeProfile = .h264
     ) -> URL {
         guard var components = URLComponents(
             url: serverURL
@@ -212,12 +264,15 @@ public enum StreamURLBuilder {
             URLQueryItem(name: "mediaSourceId", value: mediaSourceId),
             URLQueryItem(name: "api_key", value: accessToken),
             URLQueryItem(name: "DeviceId", value: deviceID),
-            // Transcoding parameters for iOS compatibility
-            URLQueryItem(name: "videoCodec", value: "h264"),
-            URLQueryItem(name: "audioCodec", value: "aac"),
-            URLQueryItem(name: "segmentContainer", value: "ts"),
+            URLQueryItem(name: "videoCodec", value: transcode.videoCodec),
+            URLQueryItem(name: "audioCodec", value: transcode.audioCodec),
+            URLQueryItem(name: "segmentContainer", value: transcode.segmentContainer),
             URLQueryItem(name: "breakOnNonKeyFrames", value: "true")
         ]
+
+        if let maxBitrate = transcode.maxVideoBitrate {
+            queryItems.append(URLQueryItem(name: "MaxStreamingBitrate", value: String(maxBitrate)))
+        }
 
         if let audioIndex = audioStreamIndex {
             queryItems.append(URLQueryItem(name: "AudioStreamIndex", value: String(audioIndex)))
@@ -278,8 +333,6 @@ public enum StreamURLBuilder {
         let container = mediaSource.container ?? "unknown"
         let videoCodec = mediaSource.videoStreams.first?.codec ?? "none"
         let audioCodec = mediaSource.audioStreams.first?.codec ?? "none"
-        print("📥 [Download] Format: \(container) | Video: \(videoCodec) | Audio: \(audioCodec)")
-        print("📥 [Download] iOS compatible: \(isCompatible)")
 
         // For compatible formats with original quality, use direct download
         if isCompatible, quality.maxWidth == nil {
@@ -289,7 +342,6 @@ public enum StreamURLBuilder {
                 serverURL: serverURL,
                 accessToken: accessToken
             )
-            print("📥 [Download] Method: Direct Download (iOS-compatible, original quality)")
             return (url, false)
         }
 
@@ -303,7 +355,6 @@ public enum StreamURLBuilder {
                 deviceID: deviceID,
                 quality: quality
             )
-            print("📥 [Download] Method: Transcoded Download (quality restricted)")
             return (url, true)
         }
 
@@ -317,7 +368,6 @@ public enum StreamURLBuilder {
                 deviceID: deviceID,
                 quality: quality
             )
-            print("📥 [Download] Method: Transcoded Download (format incompatible)")
             return (url, true)
         }
 
@@ -329,11 +379,9 @@ public enum StreamURLBuilder {
                 serverURL: serverURL,
                 accessToken: accessToken
             )
-            print("📥 [Download] Method: Direct Download (fallback, may be incompatible)")
             return (url, false)
         }
 
-        print("📥 [Download] ❌ No suitable download method available")
         return nil
     }
 
@@ -492,18 +540,15 @@ public enum StreamURLBuilder {
         let audioCodec = audioStreams.first?.codec ?? "none"
         let videoResolution = videoStreams.first.map { "\($0.width ?? 0)x\($0.height ?? 0)" } ?? "unknown"
 
-        print("📹 [StreamURL] Format: \(container) | Video: \(videoCodec) \(videoResolution) | Audio: \(audioCodec)")
 
         let isCompatible = isIOSCompatible(mediaSource: mediaSource)
         let containerOK = isContainerCompatible(container)
         let videoOK = isVideoCodecCompatible(videoCodec)
         let audioOK = isAudioCodecCompatible(audioCodec)
 
-        print("📹 [StreamURL] iOS: \(isCompatible) (C:\(containerOK) V:\(videoOK) A:\(audioOK))")
         let canDirectPlay = mediaSource.supportsDirectPlay ?? false
         let canDirectStream = mediaSource.supportsDirectStream ?? false
         let canTranscode = mediaSource.supportsTranscoding ?? false
-        print("📹 [StreamURL] Server: DP=\(canDirectPlay) DS=\(canDirectStream) TC=\(canTranscode)")
 
         return isCompatible
     }
