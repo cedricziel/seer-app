@@ -14,14 +14,30 @@ struct AcknowledgementsView: View {
     }
 
     private let components: [Component] = [
-        .init(name: "Jellyfin SDK for Swift", license: "MPL-2.0", url: "https://github.com/jellyfin/jellyfin-sdk-swift"),
+        .init(
+            name: "Jellyfin SDK for Swift",
+            license: "MPL-2.0",
+            url: "https://github.com/jellyfin/jellyfin-sdk-swift"
+        ),
         .init(name: "Kingfisher", license: "MIT", url: "https://github.com/onevcat/Kingfisher"),
         .init(name: "Get", license: "MIT", url: "https://github.com/kean/Get"),
         .init(name: "swift-collections", license: "Apache-2.0", url: "https://github.com/apple/swift-collections"),
-        .init(name: "OpenTelemetry Swift", license: "Apache-2.0", url: "https://github.com/open-telemetry/opentelemetry-swift"),
+        .init(
+            name: "OpenTelemetry Swift",
+            license: "Apache-2.0",
+            url: "https://github.com/open-telemetry/opentelemetry-swift"
+        ),
         .init(name: "PLCrashReporter", license: "Apache-2.0", url: "https://github.com/microsoft/plcrashreporter"),
-        .init(name: "swift-openapi-generator", license: "Apache-2.0", url: "https://github.com/apple/swift-openapi-generator"),
-        .init(name: "swift-snapshot-testing", license: "MIT", url: "https://github.com/pointfreeco/swift-snapshot-testing")
+        .init(
+            name: "swift-openapi-generator",
+            license: "Apache-2.0",
+            url: "https://github.com/apple/swift-openapi-generator"
+        ),
+        .init(
+            name: "swift-snapshot-testing",
+            license: "MIT",
+            url: "https://github.com/pointfreeco/swift-snapshot-testing"
+        )
     ]
 
     var body: some View {

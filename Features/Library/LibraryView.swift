@@ -43,11 +43,11 @@ private struct LibraryContentView: View {
     /// tvOS always stays a single stack; native macOS always splits.
     private var usesSplitLayout: Bool {
         #if os(tvOS)
-            return false
+            false
         #elseif os(macOS)
-            return true
+            true
         #else
-            return horizontalSizeClass == .regular
+            horizontalSizeClass == .regular
         #endif
     }
 
@@ -109,13 +109,12 @@ private struct LibraryContentView: View {
         return item
     }
 
+    @ViewBuilder
     private var rootContainer: some View {
-        Group {
-            if usesSplitLayout {
-                splitLayout
-            } else {
-                homeStack
-            }
+        if usesSplitLayout {
+            splitLayout
+        } else {
+            homeStack
         }
     }
 
