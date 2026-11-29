@@ -257,17 +257,26 @@ public struct CompactDownloadButton: View {
     }
 
     public var body: some View {
-        Button(action: onDownload) {
+        Button(action: performAction) {
             stateIcon
                 .font(.title2)
                 .foregroundStyle(iconColor)
         }
         .buttonStyle(.plain)
         .frame(minWidth: 44, minHeight: 44)
-        .disabled(state == .pending || state == .waitingForWiFi)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(accessibilityHint)
+    }
+
+    /// In-flight states cancel; the remaining states start, resume or delete.
+    public func performAction() {
+        switch state {
+        case .downloading, .pending, .waitingForWiFi:
+            onCancel()
+        case .notDownloaded, .failed, .paused, .completed:
+            onDownload()
+        }
     }
 
     @ViewBuilder

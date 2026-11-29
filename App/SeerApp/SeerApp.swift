@@ -8,6 +8,7 @@ import NotificationClient
 import OfflineSync
 import SeerCore
 import SwiftData
+import Combine
 import SwiftUI
 
 struct SeerApp: App {
@@ -142,6 +143,13 @@ struct SeerApp: App {
                 .onChange(of: appState.activeServerID) { _, _ in
                     configureServicesCredentials()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: ServerDeletionEvent.deleted)) { notification in
+                    guard let serverID = ServerDeletionEvent.serverID(from: notification) else { return }
+                    Task {
+                        await downloadManager?.deleteAllDownloads(forServer: serverID.uuidString)
+                        try? offlineSyncService.removeServerCache(serverConfigurationID: serverID)
+                    }
+                }
                 .onChange(of: appState.jellyfinServerURL) { _, _ in
                     downloadManager?.configure(from: appState)
                 }
@@ -167,7 +175,6 @@ struct SeerApp: App {
                     #if os(iOS)
                         if phase == .background {
                             appDelegate.scheduleRequestPollTask()
-                            appDelegate.scheduleAutoDownloadTask()
                         }
                     #endif
                 }

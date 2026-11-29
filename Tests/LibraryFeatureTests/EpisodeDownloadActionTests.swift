@@ -1,5 +1,5 @@
 @testable import SeerApp
-import enum SeerUI.DownloadButtonState
+import SeerUI
 import XCTest
 
 @MainActor

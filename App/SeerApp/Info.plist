@@ -70,7 +70,6 @@
     <true/>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
-        <string>com.cedricziel.seer.autodownload</string>
         <string>com.cedricziel.seer.requestpoll</string>
     </array>
     <key>NSLocalNetworkUsageDescription</key>
