@@ -27,6 +27,17 @@ struct OnboardingFlowView: View {
             content
                 .toolbar(content: toolbarContent)
         }
+        .alert(
+            "Sign-in incomplete",
+            isPresented: Binding(
+                get: { viewModel.completionError != nil },
+                set: { if !$0 { viewModel.completionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.completionError ?? "")
+        }
         .task {
             viewModel.start()
         }

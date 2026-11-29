@@ -47,6 +47,9 @@ final class OnboardingViewModel: ObservableObject {
     @Published private(set) var isAuthenticating: Bool = false
     @Published private(set) var passwordError: String?
 
+    /// Set when credentials could not be stored after a successful sign-in.
+    @Published var completionError: String?
+
     // MARK: - Dependencies
 
     typealias QuickConnectTransportFactory = @MainActor (URL) -> any QuickConnectTransport
@@ -390,12 +393,15 @@ final class OnboardingViewModel: ObservableObject {
         deviceID: String,
         selected: SelectedServer
     ) async {
+        let previousPhase = phase
         phase = .completing
 
         let config: ServerConfiguration
+        let isNewConfiguration: Bool
         if let configurationID = selected.configurationID,
            let existing = appState.configuration(for: configurationID) {
             config = existing
+            isNewConfiguration = false
         } else {
             let internalURL = if selected.discoveredViaBonjour {
                 selected.url
@@ -412,13 +418,27 @@ final class OnboardingViewModel: ObservableObject {
                 internalNetworkSSIDs: []
             )
             appState.addServer(config)
+            isNewConfiguration = true
         }
-        appState.saveJellyfinCredentials(
+
+        let credentialsSaved = appState.saveJellyfinCredentials(
             serverID: config.id,
             accessToken: accessToken,
             userID: userID,
             deviceID: deviceID
         )
+
+        guard credentialsSaved else {
+            // Do not leave a half-configured server behind, and do not flip
+            // `isAuthenticated`: the session would have no credentials.
+            if isNewConfiguration {
+                appState.deleteServer(config)
+            }
+            completionError = "Couldn't save your credentials on this device. Try signing in again."
+            phase = previousPhase
+            return
+        }
+
         appState.switchServer(to: config.id)
         onboardingManager.markOnboardingComplete()
         appState.isAuthenticated = true

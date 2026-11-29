@@ -2,6 +2,7 @@ import NotificationClient
 import PlaybackClient
 import SeerCore
 import SeerUI
+import Combine
 import SwiftUI
 
 struct ContentView: View {
@@ -54,6 +55,20 @@ struct ContentView: View {
             if phase == .active {
                 wifiMonitor.refresh()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AuthSessionEvent.expired)) { notification in
+            appState.handleSessionExpired(scope: AuthSessionEvent.scope(from: notification))
+        }
+        .alert(
+            "Session expired",
+            isPresented: Binding(
+                get: { appState.sessionExpiredMessage != nil },
+                set: { if !$0 { appState.sessionExpiredMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(appState.sessionExpiredMessage ?? "")
         }
         .animation(.easeInOut, value: appState.isAuthenticated)
         .onChange(of: notificationNavigation.pendingDestination?.id, initial: true) { _, _ in
@@ -167,6 +182,28 @@ struct MainTabView: View {
         #if os(iOS)
         .tabViewStyle(.sidebarAdaptable)
         #endif
+        .background { tabShortcutButtons }
+    }
+
+    /// Hardware-keyboard tab switching. Hidden from accessibility and from
+    /// hit testing; only the key equivalents are live.
+    private var tabShortcutButtons: some View {
+        Group {
+            ForEach(Array(FlowmarkURLRouter.AppTab.allCases.enumerated()), id: \.offset) { index, tab in
+                Button("Tab \(index + 1)") {
+                    flowmarkRouter.selectedTab = tab
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            }
+
+            Button("Search") {
+                flowmarkRouter.selectedTab = .search
+            }
+            .keyboardShortcut("f", modifiers: .command)
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
     private func openNotificationDestination() {

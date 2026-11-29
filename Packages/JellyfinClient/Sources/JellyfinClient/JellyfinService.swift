@@ -18,6 +18,7 @@ public actor JellyfinService {
         case invalidURL
         case notAuthenticated
         case invalidCredentials
+        case unauthorized
         case networkError(Error)
         case decodingError(Error)
         case serverError(Int, String?)
@@ -30,6 +31,8 @@ public actor JellyfinService {
                 "Not authenticated"
             case .invalidCredentials:
                 "Invalid username or password"
+            case .unauthorized:
+                "Your session has expired. Sign in again."
             case let .networkError(error):
                 "Network error: \(error.localizedDescription)"
             case let .decodingError(error):
@@ -340,6 +343,10 @@ private extension JellyfinService {
 
     func validateResponse(_ response: HTTPURLResponse, data: Data) throws {
         guard (200 ... 299).contains(response.statusCode) else {
+            if response.statusCode == 401 {
+                AuthSessionEvent.postExpired(scope: .jellyfin)
+                throw JellyfinError.unauthorized
+            }
             throw JellyfinError.serverError(response.statusCode, String(data: data, encoding: .utf8))
         }
     }

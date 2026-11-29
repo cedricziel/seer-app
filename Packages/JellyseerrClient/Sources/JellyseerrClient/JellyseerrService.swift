@@ -630,7 +630,15 @@ public actor JellyseerrService {
         }
 
         guard (200 ... 299).contains(httpResponse.statusCode) else {
-            throw JellyseerrError.serverError(httpResponse.statusCode, String(data: data, encoding: .utf8))
+            switch httpResponse.statusCode {
+            case 401:
+                AuthSessionEvent.postExpired(scope: .jellyseerr)
+                throw JellyseerrError.unauthorized
+            case 403:
+                throw JellyseerrError.forbidden
+            default:
+                throw JellyseerrError.serverError(httpResponse.statusCode, String(data: data, encoding: .utf8))
+            }
         }
     }
 

@@ -1,0 +1,33 @@
+import Foundation
+
+/// Broadcasts an authentication failure from an API client to `AppState`.
+///
+/// Clients are value-scoped actors that never hold app state, so a 401 is
+/// reported here and `AppState` decides what to clear and how to route the
+/// user back to sign-in.
+public enum AuthSessionEvent {
+    /// Which credential the server rejected.
+    public enum Scope: Sendable {
+        case jellyfin
+        case jellyseerr
+    }
+
+    public static let expired = Notification.Name("com.cedricziel.seer.auth.sessionExpired")
+
+    private static let scopeKey = "scope"
+
+    /// Posted by a client when an authenticated request returns 401/403.
+    public static func postExpired(scope: Scope) {
+        NotificationCenter.default.post(
+            name: expired,
+            object: nil,
+            userInfo: [scopeKey: scope == .jellyfin ? "jellyfin" : "jellyseerr"]
+        )
+    }
+
+    /// Reads the scope back out of a notification posted by `postExpired`.
+    public static func scope(from notification: Notification) -> Scope {
+        let raw = notification.userInfo?[scopeKey] as? String
+        return raw == "jellyseerr" ? .jellyseerr : .jellyfin
+    }
+}

@@ -11,6 +11,10 @@ public final class AppState: ObservableObject {
     @Published public var isLoading: Bool = false
     @Published public var errorMessage: String?
 
+    /// Set when a server rejects the stored credentials, so the UI can explain
+    /// why the user was returned to sign-in.
+    @Published public var sessionExpiredMessage: String?
+
     // MARK: - App Intents
 
     /// Whether the user has opted in to Spotlight / Siri semantic indexing
@@ -343,12 +347,41 @@ public final class AppState: ObservableObject {
         try? context.save()
         objectWillChange.send()
         updateAuthenticationState()
+        ServerDeletionEvent.post(serverID: configuration.id)
     }
 
     /// Delete a server by ID
     public func deleteServer(id: UUID) {
         guard let server = servers.first(where: { $0.id == id }) else { return }
         deleteServer(server)
+    }
+
+    /// Handle a server rejecting the stored credentials.
+    ///
+    /// Clears only the rejected credential, keeps the configuration so the
+    /// onboarding flow can offer "Sign back in" for the same server, and
+    /// surfaces a message explaining why the app left the signed-in state.
+    public func handleSessionExpired(scope: AuthSessionEvent.Scope) {
+        guard let serverID = activeServerID else { return }
+
+        switch scope {
+        case .jellyfin:
+            KeychainManager.shared.deleteCredential(for: serverID, key: .jellyfinAccessToken)
+        case .jellyseerr:
+            KeychainManager.shared.deleteCredential(for: serverID, key: .jellyseerrAPIKey)
+            clearJellyseerrPermissions()
+        }
+
+        credentialRevision = UUID()
+        updateAuthenticationState()
+        objectWillChange.send()
+
+        sessionExpiredMessage = switch scope {
+        case .jellyfin:
+            "Your Jellyfin session expired. Sign in again to keep watching."
+        case .jellyseerr:
+            "Your Jellyseerr API key is no longer accepted. Reconnect Jellyseerr in Settings."
+        }
     }
 
     /// Get a configuration by ID
@@ -381,15 +414,19 @@ public final class AppState: ObservableObject {
     }
 
     /// Save Jellyfin credentials for a server
+    ///
+    /// Returns `false` if the Keychain rejected either write, so onboarding can
+    /// avoid presenting a signed-in session whose credentials are missing.
+    @discardableResult
     public func saveJellyfinCredentials(
         serverID: UUID,
         accessToken: String,
         userID: String,
         deviceID: String
-    ) {
+    ) -> Bool {
         let keychain = KeychainManager.shared
-        keychain.saveCredential(accessToken, for: serverID, key: .jellyfinAccessToken)
-        keychain.saveCredential(deviceID, for: serverID, key: .jellyfinDeviceID)
+        let tokenSaved = keychain.saveCredential(accessToken, for: serverID, key: .jellyfinAccessToken)
+        let deviceSaved = keychain.saveCredential(deviceID, for: serverID, key: .jellyfinDeviceID)
 
         // Update user ID in server configuration
         if let config = configuration(for: serverID) {
@@ -402,6 +439,7 @@ public final class AppState: ObservableObject {
             credentialRevision = UUID()
         }
         updateAuthenticationState()
+        return tokenSaved && deviceSaved
     }
 
     /// Save Jellyfin credentials (creates or updates server config)
