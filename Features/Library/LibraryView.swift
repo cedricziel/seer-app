@@ -111,25 +111,31 @@ private struct LibraryContentView: View {
 
     @ViewBuilder
     private var rootContainer: some View {
-        if usesSplitLayout {
-            splitLayout
-        } else {
+        #if os(tvOS)
             homeStack
-        }
+        #else
+            if usesSplitLayout {
+                splitLayout
+            } else {
+                homeStack
+            }
+        #endif
     }
 
-    /// Content column (home plus pushed grids) beside a media detail column.
-    private var splitLayout: some View {
-        NavigationSplitView {
-            NavigationStack(path: $path) {
-                homeRoot
+    #if !os(tvOS)
+        /// Content column (home plus pushed grids) beside a media detail column.
+        private var splitLayout: some View {
+            NavigationSplitView {
+                NavigationStack(path: $path) {
+                    homeRoot
+                }
+                .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
+            } detail: {
+                LibraryDetailColumn(selectedItem: splitSelection, viewModel: viewModel)
             }
-            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
-        } detail: {
-            LibraryDetailColumn(selectedItem: splitSelection, viewModel: viewModel)
+            .navigationSplitViewStyle(.balanced)
         }
-        .navigationSplitViewStyle(.balanced)
-    }
+    #endif
 
     private var homeStack: some View {
         NavigationStack(path: $path) {
