@@ -195,26 +195,28 @@ struct MainTabView: View {
         .background { tabShortcutButtons }
     }
 
-    /// Hardware-keyboard tab switching. Hidden from accessibility and from
-    /// hit testing; only the key equivalents are live.
-    private var tabShortcutButtons: some View {
-        Group {
-            ForEach(Array(FlowmarkURLRouter.AppTab.allCases.enumerated()), id: \.offset) { index, tab in
-                Button("Tab \(index + 1)") {
-                    flowmarkRouter.selectedTab = tab
+    #if !os(tvOS)
+        /// Hardware-keyboard tab switching. Hidden from accessibility and from
+        /// hit testing; only the key equivalents are live.
+        private var tabShortcutButtons: some View {
+            Group {
+                ForEach(Array(FlowmarkURLRouter.AppTab.allCases.enumerated()), id: \.offset) { index, tab in
+                    Button("Tab \(index + 1)") {
+                        flowmarkRouter.selectedTab = tab
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                 }
-                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-            }
 
-            Button("Search") {
-                flowmarkRouter.selectedTab = .search
+                Button("Search") {
+                    flowmarkRouter.selectedTab = .search
+                }
+                .keyboardShortcut("f", modifiers: .command)
             }
-            .keyboardShortcut("f", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
         }
-        .opacity(0)
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
+    #endif
 
     private func openNotificationDestination() {
         guard notificationPresentationReady, let pending = notificationNavigation.pendingDestination else { return }

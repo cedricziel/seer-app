@@ -179,7 +179,7 @@ public final class VideoPlayerViewModel {
 
     /// Load media from streaming server
     private func loadFromStream(startPositionTicks: Int64, generation: Int) async {
-        logger.debug("🎬 [VideoPlayer] loadFromStream called for item: \(item.id)")
+        logger.debug("🎬 [VideoPlayer] loadFromStream called for item: \(self.item.id)")
         guard let service = playbackService else {
             logger.debug("🎬 [VideoPlayer] ERROR: No playback service")
             errorMessage = "Not authenticated. Please check your server connection."
