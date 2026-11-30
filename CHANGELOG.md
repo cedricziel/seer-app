@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/cedricziel/seer-app/compare/v0.8.4...v0.9.0) (2026-11-30)
+
+
+### Features
+
+* **brand:** new Flowmark mark and regenerated icons ([#155](https://github.com/cedricziel/seer-app/issues/155)) ([8ea8ef5](https://github.com/cedricziel/seer-app/commit/8ea8ef5d6bf906af4a04f97356f5061f29e9df8e))
+* iPad content/detail Library split, Flowmark naming, privacy manifest ([#152](https://github.com/cedricziel/seer-app/issues/152)) ([6b85c92](https://github.com/cedricziel/seer-app/commit/6b85c92161b17033c204daf0c428576e61490847))
+
+
+### Bug Fixes
+
+* correctness pass across offline cache, auth, downloads and playback ([#151](https://github.com/cedricziel/seer-app/issues/151)) ([f10a1e3](https://github.com/cedricziel/seer-app/commit/f10a1e3e1147fbbc4524ec4d1d76131c9e77a643))
+* **library:** name the show on recently added episode cards ([#153](https://github.com/cedricziel/seer-app/issues/153)) ([51bb2e5](https://github.com/cedricziel/seer-app/commit/51bb2e51dfc57cb2a88dcfe26155c347e27db4ec))
+
 ## [0.8.4](https://github.com/cedricziel/seer-app/compare/v0.8.3...v0.8.4) (2026-10-31)
 
 
