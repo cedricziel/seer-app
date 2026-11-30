@@ -29,11 +29,30 @@ private struct LibraryContentView: View {
     @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
     @State private var selectedItemForPlayback: MediaItem?
     @State private var path = NavigationPath()
+    @State private var splitSelection: MediaItem?
+    /// Bumped on every selection so re-opening the same title still resets the
+    /// detail column's own navigation stack.
+    @State private var selectionToken = 0
+    #if !os(tvOS) && !os(macOS)
+        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     #if os(tvOS)
         private let recentlyAddedCardWidth: CGFloat = 196
     #else
         private let recentlyAddedCardWidth: CGFloat = 140
     #endif
+
+    /// Regular-width layouts get a content column plus a media detail column.
+    /// tvOS always stays a single stack; native macOS always splits.
+    private var usesSplitLayout: Bool {
+        #if os(tvOS)
+            false
+        #elseif os(macOS)
+            true
+        #else
+            horizontalSizeClass == .regular
+        #endif
+    }
 
     init(appState: AppState, onboardingManager: OnboardingManager) {
         self.appState = appState
@@ -51,8 +70,18 @@ private struct LibraryContentView: View {
                 }
             }
             .onDisappear { viewModel.cancelAllTasks() }
+            .onChange(of: usesSplitLayout) { _, isSplit in
+                // A title open in the detail column must follow the layout:
+                // push it when the window narrows, show it beside the content
+                // when the window widens again.
+                path = NavigationPath()
+                if !isSplit, let item = splitSelection {
+                    path.append(item)
+                }
+            }
             .onChange(of: appState.activeServerID) {
                 path = NavigationPath()
+                splitSelection = nil
                 viewModel.serverChanged()
                 Task { await viewModel.refresh() }
             }
@@ -92,9 +121,37 @@ private struct LibraryContentView: View {
         return item
     }
 
+    @ViewBuilder
     private var rootContainer: some View {
-        homeStack
+        #if os(tvOS)
+            homeStack
+        #else
+            if usesSplitLayout {
+                splitLayout
+            } else {
+                homeStack
+            }
+        #endif
     }
+
+    #if !os(tvOS)
+        /// Content column (home plus pushed grids) beside a media detail column.
+        private var splitLayout: some View {
+            NavigationSplitView {
+                NavigationStack(path: $path) {
+                    homeRoot
+                }
+                .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
+            } detail: {
+                LibraryDetailColumn(
+                    selectedItem: splitSelection,
+                    selectionToken: selectionToken,
+                    viewModel: viewModel
+                )
+            }
+            .navigationSplitViewStyle(.balanced)
+        }
+    #endif
 
     private var homeStack: some View {
         NavigationStack(path: $path) {
@@ -128,7 +185,8 @@ private struct LibraryContentView: View {
         .navigationDestination(for: LibraryGridDestination.self) { destination in
             LibraryGridView(
                 destination: destination,
-                appState: appState
+                appState: appState,
+                selectedItem: usesSplitLayout ? splitSelectionBinding : nil
             )
         }
     }
@@ -378,12 +436,20 @@ private struct LibraryContentView: View {
                 downloadedBadge
             }
         }
-        return NavigationLink(value: item) { card }
-            .buttonStyle(.plain)
-            .mediaContextMenu(
-                config: contextMenuConfig(for: item, canPlay: item.isPlayable, showDetails: false),
-                actions: contextMenuActions(for: item, canPlay: item.isPlayable)
-            )
+
+        return Group {
+            if usesSplitLayout {
+                Button { selectInDetail(item) } label: { card }
+                    .buttonStyle(.plain)
+            } else {
+                NavigationLink(value: item) { card }
+                    .buttonStyle(.plain)
+            }
+        }
+        .mediaContextMenu(
+            config: contextMenuConfig(for: item, canPlay: item.isPlayable, showDetails: false),
+            actions: contextMenuActions(for: item, canPlay: item.isPlayable)
+        )
     }
 
     private var downloadedBadge: some View {
@@ -436,7 +502,29 @@ private struct LibraryContentView: View {
     }
 
     private func showDetails(for item: MediaItem) {
-        path.append(item)
+        if usesSplitLayout {
+            selectInDetail(item)
+        } else {
+            splitSelection = item
+            path.append(item)
+        }
+    }
+
+    /// Selects a title in the detail column (or, when the window is compact,
+    /// leaves it so the selection survives a rotation into regular width).
+    private func selectInDetail(_ item: MediaItem) {
+        splitSelection = item
+        selectionToken += 1
+    }
+
+    private var splitSelectionBinding: Binding<MediaItem?> {
+        Binding(
+            get: { splitSelection },
+            set: { newValue in
+                splitSelection = newValue
+                selectionToken += 1
+            }
+        )
     }
 }
 

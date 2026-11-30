@@ -37,6 +37,10 @@ public struct MediaCard: View {
                 config: contextMenuConfig,
                 actions: contextMenuActions
             ))
+        #if os(iOS)
+            // Pointer lift on iPad with a trackpad or mouse.
+            .hoverEffect(.lift)
+        #endif
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityDescription)
             .accessibilityAddTraits(.isButton)

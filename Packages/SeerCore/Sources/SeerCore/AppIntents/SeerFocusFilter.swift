@@ -15,7 +15,7 @@ public struct SeerFocusFilter: SetFocusFilterIntent {
     public static let title: LocalizedStringResource = "Pin Server"
 
     public static let description = IntentDescription(
-        "Pin Seer's active server while this Focus is on, restore the previous one when it ends."
+        "Pin Flowmark's active server while this Focus is on, restore the previous one when it ends."
     )
 
     @Parameter(title: "Server")

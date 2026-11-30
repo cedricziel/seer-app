@@ -36,7 +36,7 @@ public final class FlowmarkURLRouter: ObservableObject {
 
     public init() {}
 
-    public enum AppTab: Hashable, Sendable {
+    public enum AppTab: Hashable, Sendable, CaseIterable {
         case library
         case discover
         case search

@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import SwiftData
 
-/// Tier 1 intent: "Resume on Seer."
+/// Tier 1 intent: "Resume on Flowmark."
 ///
 /// No parameters. Resolves the most recently played in-progress item
 /// from the cache and opens the app to that item's player. When
@@ -12,7 +12,7 @@ public struct ResumeWatchingIntent: AppIntent {
     public static let title: LocalizedStringResource = "Resume Watching"
 
     public static let description = IntentDescription(
-        "Open Seer at the most recent in-progress movie or show."
+        "Open Flowmark at the most recent in-progress movie or show."
     )
 
     public static let openAppWhenRun: Bool = true
@@ -53,7 +53,7 @@ public struct ResumeWatchingIntent: AppIntent {
         if url == Self.libraryURL {
             return IntentDialog("Nothing to resume yet.")
         }
-        return IntentDialog("Resuming on Seer.")
+        return IntentDialog("Resuming on Flowmark.")
     }
 
     // MARK: - URL helpers
