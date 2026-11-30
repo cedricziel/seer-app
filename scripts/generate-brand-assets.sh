@@ -90,17 +90,19 @@ strip_alpha "$ASSETS/AppIcon.appiconset/AppIcon-1024-dark.png"
 readonly MAC_TILE='<path d="M 284 100 H 740 A 184 184 0 0 1 924 284 V 740 A 184 184 0 0 1 740 924 H 284 A 184 184 0 0 1 100 740 V 284 A 184 184 0 0 1 284 100 Z" fill="INK_PLACEHOLDER"/>'
 svg 1024 1024 "" "${MAC_TILE/INK_PLACEHOLDER/$INK}$(mark_group 512 512 770)" >"$BUILD_DIR/app-icon-macos.svg"
 
-for size in 16 32 64 128 256 512; do
+# 1024 is its own file: the mac 512@2x slot must not reuse the iOS icon, which
+# is full-bleed and would render as an unmasked square in the Dock.
+for size in 16 32 64 128 256 512 1024; do
     rasterize "$BUILD_DIR/app-icon-macos.svg" "$size" "$size" "$ASSETS/AppIcon.appiconset/AppIcon-mac-$size.png"
 done
 
 # --- tvOS layered app icon ------------------------------------------------
-# Back layer is the background edge to edge, front layer is the mark with the
-# margin parallax needs.
+# The back layer is background only: parallax shifts layers against each other,
+# so a mark behind the front mark would ghost when the shelf moves.
 for geometry in "400 240" "800 480"; do
     read -r width height <<<"$geometry"
     mark_size=$(awk -v h="$height" 'BEGIN { printf "%d", h * 1.1 }')
-    svg "$width" "$height" "$INK" "$(mark_group $((width / 2)) $((height / 2)) "$mark_size")" >"$BUILD_DIR/tv-back-$width.svg"
+    svg "$width" "$height" "$INK" "" >"$BUILD_DIR/tv-back-$width.svg"
     svg "$width" "$height" "" "$(mark_group $((width / 2)) $((height / 2)) "$mark_size")" >"$BUILD_DIR/tv-front-$width.svg"
 done
 
@@ -111,7 +113,7 @@ rasterize "$BUILD_DIR/tv-back-800.svg" 800 480 "$TV_ASSETS/AppIcon.imagestack/Ba
 
 # --- tvOS App Store icon (1280x768) ---------------------------------------
 mark_size=$(awk 'BEGIN { printf "%d", 768 * 1.15 }')
-svg 1280 768 "$INK" "$(mark_group 640 384 "$mark_size")" >"$BUILD_DIR/tv-store-back.svg"
+svg 1280 768 "$INK" "" >"$BUILD_DIR/tv-store-back.svg"
 svg 1280 768 "" "$(mark_group 640 384 "$mark_size")" >"$BUILD_DIR/tv-store-front.svg"
 rasterize "$BUILD_DIR/tv-store-front.svg" 1280 768 "$TV_ASSETS/AppStore.imagestack/Front.imagestacklayer/Content.imageset/AppStore-Front@1x.png"
 rasterize "$BUILD_DIR/tv-store-back.svg" 1280 768 "$TV_ASSETS/AppStore.imagestack/Back.imagestacklayer/Content.imageset/AppStore-Back@1x.png"
