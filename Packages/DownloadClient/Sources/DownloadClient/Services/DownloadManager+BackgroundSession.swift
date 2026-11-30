@@ -11,14 +11,64 @@ extension DownloadManager: BackgroundSessionDelegate {
     ) {
         Task { @MainActor [weak self] in
             guard let self, let downloadID = await resolveDownloadID(forTask: taskIdentifier) else { return }
-            try? await store.updateProgress(
+            await recordProgress(
                 downloadID: downloadID,
                 progress: progress,
-                bytesDownloaded: bytesWritten,
+                bytesWritten: bytesWritten,
                 totalBytes: totalBytes
+            )
+        }
+    }
+
+    /// Coalesces progress callbacks into at most two store writes per second.
+    @MainActor
+    func recordProgress(
+        downloadID: UUID,
+        progress: Double,
+        bytesWritten: Int64,
+        totalBytes: Int64
+    ) async {
+        // A delegate callback can arrive after finalization. Writing then would
+        // reset a completed row's progress and byte count.
+        guard let download = try? await store.fetchDownload(id: downloadID),
+              download.state != .completed
+        else { return }
+
+        if var existing = progressCoalescers[downloadID] {
+            existing.progress = progress
+            existing.bytesWritten = bytesWritten
+            existing.totalBytes = totalBytes
+            progressCoalescers[downloadID] = existing
+            return
+        }
+
+        progressCoalescers[downloadID] = ProgressCoalescer(
+            progress: progress,
+            bytesWritten: bytesWritten,
+            totalBytes: totalBytes,
+            flushTask: nil
+        )
+
+        let flushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, let sample = progressCoalescers[downloadID] else { return }
+            progressCoalescers[downloadID] = nil
+            try? await store.updateProgress(
+                downloadID: downloadID,
+                progress: sample.progress,
+                bytesDownloaded: sample.bytesWritten,
+                totalBytes: sample.totalBytes
             )
             await refresh()
         }
+        progressCoalescers[downloadID]?.flushTask = flushTask
+    }
+
+    /// Drops any pending progress sample when a download ends or is removed.
+    @MainActor
+    func clearProgressCoalescer(for downloadID: UUID) {
+        progressCoalescers[downloadID]?.flushTask?.cancel()
+        progressCoalescers[downloadID] = nil
     }
 
     public nonisolated func downloadDidComplete(taskIdentifier: Int, tempFileURL: URL) {
@@ -53,6 +103,7 @@ extension DownloadManager: BackgroundSessionDelegate {
     func finalizeDownload(downloadID: UUID, tempFileURL: URL) async {
         // Claim before the first suspension so a concurrent caller sees it
         guard !finalizingDownloadIDs.contains(downloadID) else { return }
+        clearProgressCoalescer(for: downloadID)
         finalizingDownloadIDs.insert(downloadID)
         defer { finalizingDownloadIDs.remove(downloadID) }
 

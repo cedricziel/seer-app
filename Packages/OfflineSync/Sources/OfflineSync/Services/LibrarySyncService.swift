@@ -19,8 +19,12 @@ public final class LibrarySyncService {
     ) async throws {
         let serverLibraries = try await service.getLibraries()
 
-        // Fetch existing cached libraries for this server
+        // The server may have been deleted while the request was in flight;
+        // its cache was cleared, so writing rows now would orphan them.
         let configID = serverConfig.id
+        guard serverExists(configID) else { return }
+
+        // Fetch existing cached libraries for this server
         let descriptor = FetchDescriptor<CachedLibrary>(
             predicate: #Predicate { $0.serverConfigurationID == configID }
         )
@@ -76,5 +80,13 @@ public final class LibrarySyncService {
             modelContext.delete(library)
         }
         try modelContext.save()
+    }
+
+    /// Whether the configuration that started this sync still exists.
+    private func serverExists(_ serverConfigurationID: UUID) -> Bool {
+        let descriptor = FetchDescriptor<ServerConfiguration>(
+            predicate: #Predicate { $0.id == serverConfigurationID }
+        )
+        return ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
     }
 }

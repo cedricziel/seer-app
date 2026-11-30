@@ -52,6 +52,20 @@ public final class DownloadManager {
     var startClaims = DownloadStartClaims()
     private let modelContainer: ModelContainer
 
+    /// Latest progress sample per download, plus the trailing flush task.
+    ///
+    /// `URLSessionDownloadDelegate.didWriteData` fires many times per second;
+    /// writing every sample to SwiftData and re-reading the whole store turned
+    /// progress reporting into the app's hottest I/O path.
+    var progressCoalescers: [UUID: ProgressCoalescer] = [:]
+
+    struct ProgressCoalescer {
+        var progress: Double
+        var bytesWritten: Int64
+        var totalBytes: Int64
+        var flushTask: Task<Void, Never>?
+    }
+
     // Server credentials (set when authenticated)
     private var serverURL: URL?
     private var accessToken: String?
@@ -341,6 +355,7 @@ public final class DownloadManager {
     /// Cancel and remove a download
     public func cancelDownload(_ downloadID: UUID) async throws {
         startClaims.invalidate(downloadID)
+        clearProgressCoalescer(for: downloadID)
         guard let download = try await store.fetchDownload(id: downloadID) else { return }
         startClaims.invalidate(downloadID)
         let taskIdentifier = download.taskIdentifier
@@ -371,6 +386,18 @@ public final class DownloadManager {
     /// Delete a completed download
     public func deleteDownload(_ downloadID: UUID) async throws {
         try await cancelDownload(downloadID)
+    }
+
+    /// Remove every download belonging to a server, including stored files.
+    ///
+    /// Called when a server configuration is deleted so the device does not
+    /// keep orphaned media and rows that no other surface can reach.
+    public func deleteAllDownloads(forServer serverID: String) async {
+        guard let downloads = try? await store.fetchDownloads(forServer: serverID) else { return }
+        for download in downloads {
+            try? await cancelDownload(download.id)
+        }
+        await refresh()
     }
 
     /// Get download for an item

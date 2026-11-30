@@ -141,6 +141,20 @@ public struct MediaItem: Identifiable, Codable, Sendable, Hashable {
             case played = "Played"
             case lastPlayedDate = "LastPlayedDate"
         }
+
+        public init(
+            playbackPositionTicks: Int64? = nil,
+            playCount: Int? = nil,
+            isFavorite: Bool? = nil,
+            played: Bool? = nil,
+            lastPlayedDate: Date? = nil
+        ) {
+            self.playbackPositionTicks = playbackPositionTicks
+            self.playCount = playCount
+            self.isFavorite = isFavorite
+            self.played = played
+            self.lastPlayedDate = lastPlayedDate
+        }
     }
 
     public struct ImageBlurHashes: Codable, Sendable, Hashable {

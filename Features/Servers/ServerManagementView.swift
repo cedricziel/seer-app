@@ -10,6 +10,7 @@ struct ServerManagementView: View {
     @State private var serverToEdit: ServerConfiguration?
     @State private var showingAddServer = false
     @State private var serverToDelete: ServerConfiguration?
+    @State private var additionalServersToDelete: [ServerConfiguration] = []
     @StateObject private var cloudKitStatus = CloudKitStatus()
 
     var body: some View {
@@ -121,25 +122,36 @@ struct ServerManagementView: View {
                         set: {
                             if !$0 {
                                 serverToDelete = nil
+                                additionalServersToDelete = []
                             }
                         }
                     )
                 ) {
                     Button("Cancel", role: .cancel) {
                         serverToDelete = nil
+                        additionalServersToDelete = []
                     }
                     Button("Delete", role: .destructive) {
-                        if let server = serverToDelete {
+                        let targets = ([serverToDelete].compactMap(\.self)) + additionalServersToDelete
+                        for server in targets {
                             appState.deleteServer(server)
                         }
                         serverToDelete = nil
+                        additionalServersToDelete = []
                     }
                 } message: {
                     if let server = serverToDelete {
-                        Text(
-                            "Are you sure you want to delete \"\(server.name)\"? "
-                                + "This will remove all stored credentials."
-                        )
+                        if additionalServersToDelete.isEmpty {
+                            Text(
+                                "Are you sure you want to delete \"\(server.name)\"? "
+                                    + "This removes its stored credentials, offline cache and downloads."
+                            )
+                        } else {
+                            Text(
+                                "Are you sure you want to delete \(additionalServersToDelete.count + 1) servers? "
+                                    + "This will remove their stored credentials and downloads."
+                            )
+                        }
                     }
                 }
                 .task {
@@ -150,9 +162,12 @@ struct ServerManagementView: View {
 
     private func deleteServers(at offsets: IndexSet) {
         let sorted = appState.sortedConfigurations
-        for index in offsets {
-            serverToDelete = sorted[index]
+        let targets = offsets.compactMap { index in
+            sorted.indices.contains(index) ? sorted[index] : nil
         }
+        guard let first = targets.first else { return }
+        serverToDelete = first
+        additionalServersToDelete = Array(targets.dropFirst())
     }
 }
 

@@ -86,6 +86,9 @@ public final class KeychainManager: Sendable {
     }
 
     /// Delete a credential for a specific server
+    ///
+    /// Returns `true` when no matching item remains, so an already-absent
+    /// credential is not reported as a failure.
     @discardableResult
     public func deleteCredential(for serverID: UUID, key: ServerCredentialKey) -> Bool {
         let keyString = serverKey(for: serverID, key: key)
@@ -97,7 +100,7 @@ public final class KeychainManager: Sendable {
             kSecAttrAccount as String: keyString,
             kSecAttrSynchronizable as String: true
         ]
-        SecItemDelete(syncedQuery as CFDictionary)
+        let syncedStatus = SecItemDelete(syncedQuery as CFDictionary)
 
         // Also delete any non-synced items
         let localQuery: [String: Any] = [
@@ -106,9 +109,9 @@ public final class KeychainManager: Sendable {
             kSecAttrAccount as String: keyString,
             kSecAttrSynchronizable as String: false
         ]
-        SecItemDelete(localQuery as CFDictionary)
+        let localStatus = SecItemDelete(localQuery as CFDictionary)
 
-        return true
+        return Self.didSucceedOrFindNothing(syncedStatus) && Self.didSucceedOrFindNothing(localStatus)
     }
 
     /// Get all credentials for a specific server
@@ -121,16 +124,22 @@ public final class KeychainManager: Sendable {
     }
 
     /// Save all credentials for a specific server
-    public func saveServerCredentials(_ credentials: ServerCredentials, for serverID: UUID) {
+    ///
+    /// Returns `false` if any credential could not be stored, so callers can
+    /// avoid presenting a signed-in session whose credentials are missing.
+    @discardableResult
+    public func saveServerCredentials(_ credentials: ServerCredentials, for serverID: UUID) -> Bool {
+        var success = true
         if let token = credentials.jellyfinAccessToken {
-            saveCredential(token, for: serverID, key: .jellyfinAccessToken)
+            success = saveCredential(token, for: serverID, key: .jellyfinAccessToken) && success
         }
         if let deviceID = credentials.jellyfinDeviceID {
-            saveCredential(deviceID, for: serverID, key: .jellyfinDeviceID)
+            success = saveCredential(deviceID, for: serverID, key: .jellyfinDeviceID) && success
         }
         if let apiKey = credentials.jellyseerrAPIKey {
-            saveCredential(apiKey, for: serverID, key: .jellyseerrAPIKey)
+            success = saveCredential(apiKey, for: serverID, key: .jellyseerrAPIKey) && success
         }
+        return success
     }
 
     /// Delete all credentials for a specific server
@@ -205,7 +214,7 @@ public final class KeychainManager: Sendable {
             kSecAttrAccount as String: key.rawValue,
             kSecAttrSynchronizable as String: true
         ]
-        SecItemDelete(syncedQuery as CFDictionary)
+        let syncedStatus = SecItemDelete(syncedQuery as CFDictionary)
 
         // Also delete any non-synced items (legacy cleanup)
         let localQuery: [String: Any] = [
@@ -214,13 +223,19 @@ public final class KeychainManager: Sendable {
             kSecAttrAccount as String: key.rawValue,
             kSecAttrSynchronizable as String: false
         ]
-        SecItemDelete(localQuery as CFDictionary)
+        let localStatus = SecItemDelete(localQuery as CFDictionary)
 
-        return true
+        return Self.didSucceedOrFindNothing(syncedStatus) && Self.didSucceedOrFindNothing(localStatus)
     }
 
     /// Check if credentials exist for a given key
     public func hasValue(for key: KeychainKey) -> Bool {
         getString(for: key) != nil
+    }
+
+    /// `SecItemDelete` reports a missing item as an error; for deletion that
+    /// still means the desired end state.
+    private static func didSucceedOrFindNothing(_ status: OSStatus) -> Bool {
+        status == errSecSuccess || status == errSecItemNotFound
     }
 }

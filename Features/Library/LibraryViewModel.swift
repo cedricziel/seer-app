@@ -360,10 +360,14 @@ public final class LibraryViewModel: ObservableObject {
     }
 
     private func sortCachedItems(_ items: inout [CachedMediaItem]) {
-        if isOffline, sortOption == .dateAdded {
-            sortOption = .name
+        // Cached rows carry no date-added value, so date-added falls back to
+        // name for this read without overwriting the user's chosen sort.
+        let effectiveSort: SortOption = if isOffline, sortOption == .dateAdded {
+            .name
+        } else {
+            sortOption
         }
-        switch sortOption {
+        switch effectiveSort {
         case .dateAdded: break
         case .name: items.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case .year: items.sort { ($0.year ?? Int.min) > ($1.year ?? Int.min) }

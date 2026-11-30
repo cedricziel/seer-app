@@ -142,10 +142,10 @@ public final class OfflineSyncService: ObservableObject {
         )
     }
 
-    /// Cleans up old cached data
-    public func cleanupOldCache(olderThan days: Int = 30) throws {
+    /// Cleans up old cached data for one server
+    public func cleanupOldCache(olderThan days: Int = 30, serverConfigurationID: UUID) throws {
         let cutoffDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-        try mediaItemSyncService.removeOldItems(olderThan: cutoffDate)
+        try mediaItemSyncService.removeOldItems(olderThan: cutoffDate, serverConfigurationID: serverConfigurationID)
     }
 
     /// Removes all cached data for a server

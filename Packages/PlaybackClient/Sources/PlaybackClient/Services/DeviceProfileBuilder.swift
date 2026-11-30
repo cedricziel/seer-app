@@ -67,9 +67,10 @@ public enum DeviceProfileBuilder {
                 segmentLength: 6,
                 breakOnNonKeyFrames: false
             ),
-            // HLS transcoding with HEVC for HDR content
+            // HLS transcoding with HEVC for HDR content. AVPlayer only accepts
+            // HEVC in fMP4, so the segment container must not be `ts`.
             TranscodingProfile(
-                container: "ts",
+                container: "mp4",
                 type: .video,
                 audioCodec: "aac,ac3,eac3",
                 videoCodec: "hevc",

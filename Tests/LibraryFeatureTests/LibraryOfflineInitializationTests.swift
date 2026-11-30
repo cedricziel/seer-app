@@ -249,7 +249,10 @@ final class LibraryOfflineInitializationTests: XCTestCase {
         XCTAssertEqual(model.mediaItems.map(\.id), ["movie"])
         XCTAssertTrue(model.isShowingCachedData)
         XCTAssertTrue(model.isRecentlyAddedFeed)
-        XCTAssertEqual(model.sortOption, .name)
+        // Cached rows have no date-added value, so the rows fall back to name
+        // order for this read, but the user's chosen sort must survive: it is
+        // reapplied as soon as the feed can be loaded from the server again.
+        XCTAssertEqual(model.sortOption, .dateAdded)
     }
 }
 
