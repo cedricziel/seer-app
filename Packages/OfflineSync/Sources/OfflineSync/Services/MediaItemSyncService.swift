@@ -120,9 +120,15 @@ public final class MediaItemSyncService {
         return try modelContext.fetch(descriptor)
     }
 
-    public func getCachedItem(id: String) throws -> CachedMediaItem? {
+    /// Gets one cached item, scoped to the server that cached it.
+    ///
+    /// Media IDs repeat across servers, so an unscoped lookup can return the
+    /// wrong server's row.
+    public func getCachedItem(id: String, serverConfigurationID: UUID) throws -> CachedMediaItem? {
         let descriptor = FetchDescriptor<CachedMediaItem>(
-            predicate: #Predicate { $0.id == id }
+            predicate: #Predicate {
+                $0.id == id && $0.serverConfigurationID == serverConfigurationID
+            }
         )
         return try modelContext.fetch(descriptor).first
     }
@@ -170,10 +176,15 @@ public final class MediaItemSyncService {
 
     // MARK: - Cleanup
 
-    /// Removes items older than the specified date
-    public func removeOldItems(olderThan date: Date) throws {
+    /// Removes items older than the specified date for one server.
+    ///
+    /// Scoped by server: a global cutoff would delete recently synced rows
+    /// that merely belong to a server the user has not opened lately.
+    public func removeOldItems(olderThan date: Date, serverConfigurationID: UUID) throws {
         let descriptor = FetchDescriptor<CachedMediaItem>(
-            predicate: #Predicate { $0.lastSyncedAt < date }
+            predicate: #Predicate {
+                $0.serverConfigurationID == serverConfigurationID && $0.lastSyncedAt < date
+            }
         )
         let oldItems = try modelContext.fetch(descriptor)
         for item in oldItems {
@@ -223,8 +234,14 @@ public final class MediaItemSyncService {
         serverConfig: ServerConfiguration,
         library: CachedLibrary?
     ) async throws {
-        let serverIds = Set(serverItems.map(\.id))
         let configID = serverConfig.id
+
+        // The caller awaited the network before reaching this point. If the
+        // server was deleted meanwhile, its cache was already cleared; writing
+        // now would leave rows keyed to a server nothing can clean up.
+        guard serverExists(configID) else { return }
+
+        let serverIds = Set(serverItems.map(\.id))
 
         // Look up existing rows by (server, item id) regardless of which
         // library they were first cached under. Latest / continue-watching
@@ -399,5 +416,13 @@ public final class MediaItemSyncService {
             season.parentSeriesStoredId = seriesId
         }
         series.seasons = cachedSeasons
+    }
+
+    /// Whether the configuration that started this sync still exists.
+    private func serverExists(_ serverConfigurationID: UUID) -> Bool {
+        let descriptor = FetchDescriptor<ServerConfiguration>(
+            predicate: #Predicate { $0.id == serverConfigurationID }
+        )
+        return ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
     }
 }

@@ -42,7 +42,7 @@ public enum PlayMediaDonation {
                 artwork: nil
             )
             let intent = INPlayMediaIntent(mediaItems: [mediaItem])
-            intent.suggestedInvocationPhrase = "Play \(title) on Seer"
+            intent.suggestedInvocationPhrase = "Play \(title) on Flowmark"
 
             let interaction = INInteraction(intent: intent, response: nil)
             do {

@@ -2,14 +2,14 @@ import AppIntents
 import Foundation
 import SwiftData
 
-/// Tier 1 intent: "Search Seer for <title>."
+/// Tier 1 intent: "Search Flowmark for <title>."
 ///
 /// Returns up to 10 `MediaItemEntity` results. Prefers local
 /// `OfflineSync` cache hits; supplements with Jellyseerr discovery
 /// search when local hits are sparse and the device has network
 /// reachability.
 public struct SearchMediaIntent: AppIntent {
-    public static let title: LocalizedStringResource = "Search Seer"
+    public static let title: LocalizedStringResource = "Search Flowmark"
 
     public static let description = IntentDescription(
         "Search your library and discoverable media for a title."

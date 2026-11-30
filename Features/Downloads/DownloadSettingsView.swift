@@ -152,8 +152,14 @@ struct DownloadSettingsView: View {
             usedStorage = manager.totalDownloadedSize
         }
 
-        // Get available storage
-        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+        // Match the directory the download store actually writes to: tvOS
+        // keeps downloads in Caches, everything else in Documents.
+        #if os(tvOS)
+            let storageDirectory = FileManager.SearchPathDirectory.cachesDirectory
+        #else
+            let storageDirectory = FileManager.SearchPathDirectory.documentDirectory
+        #endif
+        guard let documentsPath = FileManager.default.urls(for: storageDirectory, in: .userDomainMask).first else {
             availableStorage = 0
             return
         }

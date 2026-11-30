@@ -216,7 +216,7 @@ extension MediaDetailView {
     // MARK: - Download Button
 
     var downloadButton: some View {
-        DownloadButton(
+        ConfirmableDownloadButton(
             state: downloadState,
             onDownload: {
                 Task { await startDownload() }
@@ -236,6 +236,40 @@ extension MediaDetailView {
         )
         .task {
             await updateDownloadState()
+        }
+    }
+}
+
+/// Wraps `DownloadButton` so a completed download is not deleted by a single
+/// tap on its primary button.
+private struct ConfirmableDownloadButton: View {
+    let state: DownloadButtonState
+    let onDownload: () -> Void
+    let onPause: () -> Void
+    let onResume: () -> Void
+    let onCancel: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isConfirmingDelete = false
+
+    var body: some View {
+        DownloadButton(
+            state: state,
+            onDownload: onDownload,
+            onPause: onPause,
+            onResume: onResume,
+            onCancel: onCancel,
+            onDelete: { isConfirmingDelete = true }
+        )
+        .confirmationDialog(
+            "Remove Download?",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Remove Download", role: .destructive, action: onDelete)
+            Button("Keep", role: .cancel) {}
+        } message: {
+            Text("The file is removed from this device and frees storage. You can download it again later.")
         }
     }
 }

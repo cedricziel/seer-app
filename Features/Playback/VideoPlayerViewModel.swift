@@ -179,21 +179,21 @@ public final class VideoPlayerViewModel {
 
     /// Load media from streaming server
     private func loadFromStream(startPositionTicks: Int64, generation: Int) async {
-        print("🎬 [VideoPlayer] loadFromStream called for item: \(item.id)")
+        logger.debug("🎬 [VideoPlayer] loadFromStream called for item: \(self.item.id)")
         guard let service = playbackService else {
-            print("🎬 [VideoPlayer] ERROR: No playback service")
+            logger.debug("🎬 [VideoPlayer] ERROR: No playback service")
             errorMessage = "Not authenticated. Please check your server connection."
             isBuffering = false
             return
         }
 
         do {
-            print("🎬 [VideoPlayer] Getting stream info...")
+            logger.debug("🎬 [VideoPlayer] Getting stream info...")
             let info = try await service.getStreamInfo(
                 itemId: item.id,
                 startPositionTicks: startPositionTicks
             )
-            print("🎬 [VideoPlayer] Got stream info successfully")
+            logger.debug("🎬 [VideoPlayer] Got stream info successfully")
             guard isCurrentLoad(generation) else { return }
             streamInfo = info
             audioTracks = info.audioStreams
@@ -449,7 +449,7 @@ public final class VideoPlayerViewModel {
         case .directPlay: "DirectPlay"
         case .directStream: "DirectStream"
         }
-        print("🎬 [VideoPlayer] Stream type: \(streamTypeStr)")
+        logger.debug("🎬 [VideoPlayer] Stream type: \(streamTypeStr)")
 
         // All stream types now have auth in URL query params
         return AVPlayerItem(url: info.url)
@@ -548,7 +548,7 @@ public final class VideoPlayerViewModel {
     private func handleItemStatus(_ status: AVPlayerItem.Status) {
         switch status {
         case .readyToPlay:
-            print("🎬 [VideoPlayer] AVPlayerItem ready to play")
+            logger.debug("🎬 [VideoPlayer] AVPlayerItem ready to play")
             isBuffering = false
             if let dur = player?.currentItem?.duration.seconds, dur.isFinite {
                 duration = dur
@@ -556,7 +556,7 @@ public final class VideoPlayerViewModel {
         case .failed:
             handlePlaybackFailure()
         case .unknown:
-            print("🎬 [VideoPlayer] AVPlayerItem status unknown")
+            logger.debug("🎬 [VideoPlayer] AVPlayerItem status unknown")
         @unknown default: break
         }
     }
@@ -616,12 +616,18 @@ public final class VideoPlayerViewModel {
 
     private func handlePlaybackEnded() {
         isPlaying = false
+
+        // Report the final position before tearing down: without it Jellyfin
+        // leaves the session open and never marks the item watched.
+        if duration > 0 {
+            playbackState = playbackState?.withPosition(ticks: PlaybackState.positionTicks(from: duration))
+        }
+
         if isPlayingOffline {
             offlineIsWatched = true
-            if duration > 0 {
-                playbackState = playbackState?.withPosition(ticks: PlaybackState.positionTicks(from: duration))
-            }
             saveLocalProgress()
+        } else {
+            reportPlaybackStopped()
         }
         stopProgressReporting()
     }

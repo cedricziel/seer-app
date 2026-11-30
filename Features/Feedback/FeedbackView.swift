@@ -9,7 +9,7 @@ import SwiftUI
             ContentUnavailableView(
                 "Send Feedback",
                 systemImage: "envelope",
-                description: Text("Send feedback from Seer on your iPhone, iPad, or Mac.")
+                description: Text("Send feedback from Flowmark on your iPhone, iPad, or Mac.")
             )
         }
     }

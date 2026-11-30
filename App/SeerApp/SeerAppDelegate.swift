@@ -64,14 +64,6 @@ final class SeerAppDelegate: NSObject {
             // isolation check into them. With `using: nil` BGTaskScheduler calls
             // them on a private background queue, that check traps, and the app
             // crashes whenever iOS launches one of these tasks in the background.
-            BGTaskScheduler.shared.register(
-                forTaskWithIdentifier: AutoDownloadService.taskIdentifier,
-                using: .main
-            ) { [weak self] task in
-                guard let processingTask = task as? BGProcessingTask else { return }
-                self?.handleAutoDownloadTask(processingTask)
-            }
-
             // Register request status polling background task
             BGTaskScheduler.shared.register(
                 forTaskWithIdentifier: Self.requestPollTaskIdentifier,
@@ -79,24 +71,6 @@ final class SeerAppDelegate: NSObject {
             ) { [weak self] task in
                 guard let processingTask = task as? BGProcessingTask else { return }
                 self?.handleRequestPollTask(processingTask)
-            }
-        }
-
-        private func handleAutoDownloadTask(_ task: BGProcessingTask) {
-            // Schedule the next occurrence
-            scheduleAutoDownloadTask()
-
-            // Create a task to process auto-downloads
-            let processingTask = Task {
-                // Auto-download processing would happen here
-                // For now, just complete the task
-                task.setTaskCompleted(success: true)
-            }
-
-            // The system calls the expiration handler on a queue of its choosing,
-            // so it must stay nonisolated (see `registerBackgroundTasks`).
-            task.expirationHandler = { @Sendable in
-                processingTask.cancel()
             }
         }
 
@@ -119,20 +93,6 @@ final class SeerAppDelegate: NSObject {
             // so it must stay nonisolated (see `registerBackgroundTasks`).
             task.expirationHandler = { @Sendable in
                 processingTask.cancel()
-            }
-        }
-
-        /// Schedule the auto-download background task
-        func scheduleAutoDownloadTask() {
-            let request = BGProcessingTaskRequest(identifier: AutoDownloadService.taskIdentifier)
-            request.requiresNetworkConnectivity = true
-            request.requiresExternalPower = false
-            request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60) // 1 hour
-
-            do {
-                try BGTaskScheduler.shared.submit(request)
-            } catch {
-                print("Failed to schedule auto-download task: \(error)")
             }
         }
 

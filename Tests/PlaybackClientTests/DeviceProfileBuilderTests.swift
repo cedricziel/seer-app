@@ -88,7 +88,8 @@ final class DeviceProfileBuilderTests: XCTestCase {
             transcoding.protocol == "hls" && transcoding.videoCodec == "hevc"
         }
         XCTAssertNotNil(hlsHEVC)
-        XCTAssertEqual(hlsHEVC?.container, "ts")
+        // AVPlayer only accepts HEVC inside fMP4, never MPEG-TS.
+        XCTAssertEqual(hlsHEVC?.container, "mp4")
     }
 
     func testTranscodingProfiles_includesAudioOnly() {

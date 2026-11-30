@@ -10,8 +10,7 @@ extension MediaDetailView {
     // MARK: - Item Download Methods
 
     func startDownload() async {
-        guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials
+        guard let manager = downloadManager
         else { return }
 
         await downloadFeedback.perform {
@@ -22,7 +21,6 @@ extension MediaDetailView {
 
     func pauseDownload() async {
         guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials,
               let download = await manager.download(
                   forItemID: item.id,
                   serverID: appState.activeServerKey ?? "default"
@@ -37,7 +35,6 @@ extension MediaDetailView {
 
     func resumeDownload() async {
         guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials,
               let download = await manager.download(
                   forItemID: item.id,
                   serverID: appState.activeServerKey ?? "default"
@@ -52,7 +49,6 @@ extension MediaDetailView {
 
     func cancelDownload() async {
         guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials,
               let download = await manager.download(
                   forItemID: item.id,
                   serverID: appState.activeServerKey ?? "default"
@@ -67,7 +63,6 @@ extension MediaDetailView {
 
     func deleteDownload() async {
         guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials,
               let download = await manager.download(
                   forItemID: item.id,
                   serverID: appState.activeServerKey ?? "default"
@@ -82,8 +77,7 @@ extension MediaDetailView {
 
     @MainActor
     func updateDownloadState() async {
-        guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials
+        guard let manager = downloadManager
         else {
             downloadState = .notDownloaded
             return
@@ -114,8 +108,7 @@ extension MediaDetailView {
     // MARK: - Episode Download Methods
 
     func downloadEpisode(_ episode: MediaItem) async {
-        guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials
+        guard let manager = downloadManager
         else { return }
 
         let serverID = appState.activeServerKey ?? "default"
@@ -143,8 +136,7 @@ extension MediaDetailView {
     }
 
     func updateEpisodeDownloadStates(episodes: [MediaItem]) async {
-        guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials
+        guard let manager = downloadManager
         else { return }
 
         let serverID = appState.activeServerKey ?? "default"
@@ -172,8 +164,7 @@ extension MediaDetailView {
 
     /// Get download state for an episode directly from downloadManager (reactive)
     func downloadStateFor(episodeID: String) -> DownloadButtonState {
-        guard let manager = downloadManager,
-              let credentials = appState.jellyfinCredentials
+        guard let manager = downloadManager
         else { return .notDownloaded }
 
         let serverID = appState.activeServerKey ?? "default"

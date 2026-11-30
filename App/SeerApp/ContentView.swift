@@ -1,3 +1,4 @@
+import Combine
 import NotificationClient
 import PlaybackClient
 import SeerCore
@@ -54,6 +55,30 @@ struct ContentView: View {
             if phase == .active {
                 wifiMonitor.refresh()
             }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: AuthSessionEvent.expired)
+                .receive(on: RunLoop.main)
+        ) { notification in
+            appState.handleSessionExpired(
+                scope: AuthSessionEvent.scope(from: notification),
+                serverURL: AuthSessionEvent.serverURL(from: notification)
+            )
+        }
+        .alert(
+            "Session expired",
+            isPresented: Binding(
+                get: { appState.sessionExpiredMessage != nil },
+                set: {
+                    if !$0 {
+                        appState.sessionExpiredMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(appState.sessionExpiredMessage ?? "")
         }
         .animation(.easeInOut, value: appState.isAuthenticated)
         .onChange(of: notificationNavigation.pendingDestination?.id, initial: true) { _, _ in
@@ -167,7 +192,48 @@ struct MainTabView: View {
         #if os(iOS)
         .tabViewStyle(.sidebarAdaptable)
         #endif
+        #if !os(tvOS)
+        .background { tabShortcutButtons }
+        #endif
     }
+
+    #if !os(tvOS)
+        /// Hardware-keyboard tab switching. Zero-sized and non-interactive:
+        /// only the key equivalents are live.
+        private var tabShortcutButtons: some View {
+            ZStack {
+                ForEach(Self.shortcutTabs.indices, id: \.self) { index in
+                    Button("Tab \(index + 1)") {
+                        flowmarkRouter.selectedTab = Self.shortcutTabs[index]
+                    }
+                    .keyboardShortcut(Self.shortcutKey(for: index), modifiers: .command)
+                }
+
+                Button("Search") {
+                    flowmarkRouter.selectedTab = .search
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        }
+
+        private static let shortcutTabs: [FlowmarkURLRouter.AppTab] = [
+            .library, .discover, .search, .requests, .downloads
+        ]
+
+        private static func shortcutKey(for index: Int) -> KeyEquivalent {
+            switch index {
+            case 0: "1"
+            case 1: "2"
+            case 2: "3"
+            case 3: "4"
+            default: "5"
+            }
+        }
+    #endif
 
     private func openNotificationDestination() {
         guard notificationPresentationReady, let pending = notificationNavigation.pendingDestination else { return }
