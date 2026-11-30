@@ -6,6 +6,9 @@
   <title>Flowmark Media — Jellyfin and Jellyseerr for iOS and tvOS</title>
   <meta name="description" content="Native Jellyfin and Jellyseerr client for iPhone, iPad, and Apple TV. Stream your library, download offline, request new media.">
   <link rel="canonical" href="https://cedricziel.github.io/seer-app/">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#0B1020">
   <style>
     :root {
       --fg: #1d1d1f;
@@ -66,11 +69,18 @@
       font-size: 14px;
     }
     nav a { margin-right: 16px; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .brand img { height: 46px; width: auto; }
   </style>
 </head>
 <body>
 <main>
-  <h1>Flowmark Media</h1>
+  <h1 class="brand"><img src="./assets/brand-mark.svg" alt="" width="30" height="46">Flowmark Media</h1>
   <p class="tagline">A native Jellyfin and Jellyseerr client for iPhone, iPad, and Apple TV.</p>
 
   <h2>What it does</h2>

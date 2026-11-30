@@ -1,4 +1,5 @@
 .PHONY: generate build build-release lint format clean open test version setup resolve \
+        brand \
         openapi-generate \
         fastlane-install fastlane-test fastlane-build fastlane-beta fastlane-release fastlane-match fastlane-bootstrap-signing \
         fastlane-sync-metadata fastlane-screenshots \
@@ -17,6 +18,11 @@ openapi-generate:
 		Packages/JellyseerrAPI/Sources/JellyseerrAPI/openapi.json \
 		--config Packages/JellyseerrAPI/Sources/JellyseerrAPI/openapi-generator-config.yaml \
 		--output-directory Packages/JellyseerrAPI/Sources/JellyseerrAPI/Generated
+
+# Regenerate app icons, tvOS brand assets and site artwork from
+# scripts/generate-brand-assets.sh (see docs/brand.md).
+brand:
+	./scripts/generate-brand-assets.sh
 
 build: generate
 	@echo "Building for simulator..."

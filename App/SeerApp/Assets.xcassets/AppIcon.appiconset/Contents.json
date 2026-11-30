@@ -7,6 +7,18 @@
       "size": "1024x1024"
     },
     {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "AppIcon-1024-dark.png",
+      "idiom": "universal",
+      "platform": "ios",
+      "size": "1024x1024"
+    },
+    {
       "idiom": "mac",
       "size": "16x16",
       "scale": "1x",
@@ -64,7 +76,7 @@
       "idiom": "mac",
       "size": "512x512",
       "scale": "2x",
-      "filename": "AppIcon-1024.png"
+      "filename": "AppIcon-mac-1024.png"
     }
   ],
   "info": {
