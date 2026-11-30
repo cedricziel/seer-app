@@ -30,6 +30,9 @@ private struct LibraryContentView: View {
     @State private var selectedItemForPlayback: MediaItem?
     @State private var path = NavigationPath()
     @State private var splitSelection: MediaItem?
+    /// Bumped on every selection so re-opening the same title still resets the
+    /// detail column's own navigation stack.
+    @State private var selectionToken = 0
     #if !os(tvOS) && !os(macOS)
         @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -67,6 +70,15 @@ private struct LibraryContentView: View {
                 }
             }
             .onDisappear { viewModel.cancelAllTasks() }
+            .onChange(of: usesSplitLayout) { _, isSplit in
+                // A title open in the detail column must follow the layout:
+                // push it when the window narrows, show it beside the content
+                // when the window widens again.
+                path = NavigationPath()
+                if !isSplit, let item = splitSelection {
+                    path.append(item)
+                }
+            }
             .onChange(of: appState.activeServerID) {
                 path = NavigationPath()
                 splitSelection = nil
@@ -131,7 +143,11 @@ private struct LibraryContentView: View {
                 }
                 .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
             } detail: {
-                LibraryDetailColumn(selectedItem: splitSelection, viewModel: viewModel)
+                LibraryDetailColumn(
+                    selectedItem: splitSelection,
+                    selectionToken: selectionToken,
+                    viewModel: viewModel
+                )
             }
             .navigationSplitViewStyle(.balanced)
         }
@@ -170,7 +186,7 @@ private struct LibraryContentView: View {
             LibraryGridView(
                 destination: destination,
                 appState: appState,
-                selectedItem: usesSplitLayout ? $splitSelection : nil
+                selectedItem: usesSplitLayout ? splitSelectionBinding : nil
             )
         }
     }
@@ -423,7 +439,7 @@ private struct LibraryContentView: View {
 
         return Group {
             if usesSplitLayout {
-                Button { splitSelection = item } label: { card }
+                Button { selectInDetail(item) } label: { card }
                     .buttonStyle(.plain)
             } else {
                 NavigationLink(value: item) { card }
@@ -487,10 +503,28 @@ private struct LibraryContentView: View {
 
     private func showDetails(for item: MediaItem) {
         if usesSplitLayout {
-            splitSelection = item
+            selectInDetail(item)
         } else {
+            splitSelection = item
             path.append(item)
         }
+    }
+
+    /// Selects a title in the detail column (or, when the window is compact,
+    /// leaves it so the selection survives a rotation into regular width).
+    private func selectInDetail(_ item: MediaItem) {
+        splitSelection = item
+        selectionToken += 1
+    }
+
+    private var splitSelectionBinding: Binding<MediaItem?> {
+        Binding(
+            get: { splitSelection },
+            set: { newValue in
+                splitSelection = newValue
+                selectionToken += 1
+            }
+        )
     }
 }
 

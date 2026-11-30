@@ -19,6 +19,9 @@ import SwiftUI
 /// column back to its root.
 struct LibraryDetailColumn: View {
     let selectedItem: MediaItem?
+    /// Changes on every selection, including re-selecting the same title, so
+    /// the column's stack resets rather than staying on the previous push.
+    var selectionToken: Int = 0
     @ObservedObject var viewModel: LibraryViewModel
     @EnvironmentObject private var appState: AppState
     @State private var path = NavigationPath()
@@ -33,7 +36,7 @@ struct LibraryDetailColumn: View {
                     PersonDetailView(person: person, appState: appState)
                 }
         }
-        .onChange(of: selectedItem?.id) {
+        .onChange(of: selectionToken) {
             path = NavigationPath()
         }
     }
