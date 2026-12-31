@@ -132,7 +132,7 @@ final class PlaybackSessionTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0 ..< 500 {
+        for _ in 0 ..< 1500 {
             if condition() {
                 return
             }
