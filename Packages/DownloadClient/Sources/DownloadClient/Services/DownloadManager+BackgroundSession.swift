@@ -138,6 +138,7 @@ extension DownloadManager: BackgroundSessionDelegate {
             )
 
             let fileSize = try await storage.fileSize(relativePath: relativePath)
+            try await rejectIncompleteFile(download, relativePath: relativePath, size: fileSize)
             try await store.updateProgress(
                 downloadID: downloadID, progress: 1, bytesDownloaded: fileSize, totalBytes: fileSize
             )
@@ -180,6 +181,14 @@ extension DownloadManager: BackgroundSessionDelegate {
                 serverID: download.serverID
             )
         }
+    }
+
+    private func rejectIncompleteFile(_ download: Download, relativePath: String, size: Int64) async throws {
+        let fileURL = await storage.fullURL(forRelativePath: relativePath)
+        let isCutShort = await DownloadDurationCheck.isCutShort(fileURL: fileURL, runTimeTicks: download.runTimeTicks)
+        guard size == 0 || isCutShort else { return }
+        try await storage.deleteFile(relativePath: relativePath)
+        throw DownloadError.incompleteFile
     }
 
     /// Cancels the transfer a finished row still pointed at, so it cannot
