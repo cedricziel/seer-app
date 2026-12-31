@@ -205,6 +205,59 @@ final class PiPPlaybackManagerTests: XCTestCase {
         XCTAssertFalse(sut.isPiPActive)
     }
 
+    // MARK: - Interruption Tests
+
+    func testInterruptionEndLeavesAPausedVideoPaused() {
+        let player = RestorationPlayer(status: .paused)
+        startPiP(player)
+
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 0)
+    }
+
+    func testInterruptionEndResumesAPlayingVideo() {
+        let player = RestorationPlayer(status: .playing)
+        startPiP(player)
+
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 1)
+    }
+
+    func testInterruptionEndResumesAVideoTheSystemPausedFirst() {
+        let player = RestorationPlayer(status: .paused)
+        startPiP(player)
+
+        sut.handleRateChange(of: ObjectIdentifier(player), reason: .audioSessionInterrupted)
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 1)
+    }
+
+    private func startPiP(_ player: AVPlayer) {
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate
+        )
+    }
+
+    private func interrupt() {
+        sut.handleAudioSessionInterruption(
+            typeValue: AVAudioSession.InterruptionType.began.rawValue, optionsValue: nil
+        )
+    }
+
+    private func endInterruption() {
+        sut.handleAudioSessionInterruption(
+            typeValue: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsValue: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+    }
+
     // MARK: - Restore UI Flow Tests
 
     func testRequestRestoreUI_withController_setsIsRestoring() {

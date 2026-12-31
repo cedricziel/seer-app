@@ -39,6 +39,9 @@ public final class PiPPlaybackManager {
     /// Whether we're in the process of restoring UI (prevents clearing player on PiP stop)
     public private(set) var isRestoring: Bool = false
 
+    /// Whether the current interruption stopped a video that was playing.
+    private var resumesAfterInterruption = false
+
     /// Stores the restore completion handler until presentation completes
     private var restoreCompletionHandler: ((Bool) -> Void)?
 
@@ -88,6 +91,20 @@ public final class PiPPlaybackManager {
                 }
             }
 
+            NotificationCenter.default.addObserver(
+                forName: AVPlayer.rateDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let player = notification.object as? AVPlayer,
+                      let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String
+                else { return }
+                let playerID = ObjectIdentifier(player)
+                Task { @MainActor in
+                    self?.handleRateChange(of: playerID, reason: AVPlayer.RateDidChangeReason(rawValue: reason))
+                }
+            }
+
             // Observe audio session interruptions
             NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
@@ -117,7 +134,7 @@ public final class PiPPlaybackManager {
         reactivateAudioSession()
     }
 
-    private func handleAudioSessionInterruption(typeValue: UInt?, optionsValue: UInt?) {
+    func handleAudioSessionInterruption(typeValue: UInt?, optionsValue: UInt?) {
         #if canImport(UIKit)
             guard let typeValue,
                   let type = AVAudioSession.InterruptionType(rawValue: typeValue)
@@ -126,16 +143,20 @@ public final class PiPPlaybackManager {
             switch type {
             case .began:
                 print("[PiPManager] Audio session interrupted")
+                if let pipPlayer, pipPlayer.timeControlStatus != .paused {
+                    resumesAfterInterruption = true
+                }
             case .ended:
                 print("[PiPManager] Audio session interruption ended")
                 // Check if we should resume
                 if let optionsValue {
                     let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-                    if options.contains(.shouldResume), isPiPActive {
+                    if options.contains(.shouldResume), isPiPActive, resumesAfterInterruption {
                         reactivateAudioSession()
                         pipPlayer?.play()
                     }
                 }
+                resumesAfterInterruption = false
             @unknown default:
                 break
             }
@@ -184,6 +205,7 @@ public final class PiPPlaybackManager {
             pipController = controller
             pipDelegate = delegate // CRITICAL: Keep delegate alive!
             onPiPClosed = onClosed
+            resumesAfterInterruption = false
             isPiPActive = true
             isRestoring = false
         }
@@ -341,6 +363,12 @@ public final class PiPPlaybackManager {
         #endif
         clearPlayer()
         return closed?()
+    }
+
+    func handleRateChange(of playerID: ObjectIdentifier, reason: AVPlayer.RateDidChangeReason) {
+        guard let pipPlayer, ObjectIdentifier(pipPlayer) == playerID else { return }
+        // The system can pause the player before the interruption notification arrives.
+        resumesAfterInterruption = reason == .audioSessionInterrupted
     }
 
     // MARK: - Now Playing Info
