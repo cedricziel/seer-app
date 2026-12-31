@@ -11,7 +11,7 @@ final class NotificationStoreTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
+        let schema = notificationSchema
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         store = NotificationStore(modelContainer: container)
@@ -123,5 +123,20 @@ final class NotificationStoreTests: XCTestCase {
         let rows = try context.fetch(FetchDescriptor<NotificationPreferences>())
         XCTAssertEqual(rows.count, 1)
         XCTAssertTrue(rows.first?.autoDownloadEnabled ?? false)
+    }
+
+    func testHighestSeenRequestIsScopedToItsServerAndClearedWithIt() async throws {
+        try await store.saveHighestSeenRequestID(5, serverID: "A")
+        try await store.saveHighestSeenRequestID(9, serverID: "A")
+        try await store.saveHighestSeenRequestID(3, serverID: "B")
+
+        let first = try await store.fetchHighestSeenRequestID(serverID: "A")
+        try await store.deleteAllCachedStatuses(forServerID: "A")
+        let cleared = try await store.fetchHighestSeenRequestID(serverID: "A")
+        let other = try await store.fetchHighestSeenRequestID(serverID: "B")
+
+        XCTAssertEqual(first, 9)
+        XCTAssertNil(cleared)
+        XCTAssertEqual(other, 3)
     }
 }

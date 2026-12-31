@@ -45,8 +45,8 @@ public struct RequestEntity: AppEntity, Equatable {
         case 1: "Pending"
         case 2: "Approved"
         case 3: "Declined"
-        case 4: "Available"
-        case 5: "Processing"
+        case 4: "Failed"
+        case 5: "Completed"
         default: "Unknown"
         }
     }

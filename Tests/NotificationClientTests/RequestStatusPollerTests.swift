@@ -132,10 +132,9 @@ final class RequestStatusPollerTests: XCTestCase {
         legacyStatus: Int? = nil,
         otherServer: Bool = false
     ) async throws -> Result {
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
         let container = try ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+            for: notificationSchema,
+            configurations: [ModelConfiguration(schema: notificationSchema, isStoredInMemoryOnly: true)]
         )
         let store = NotificationStore(modelContainer: container)
         if let legacyStatus {
@@ -154,7 +153,7 @@ final class RequestStatusPollerTests: XCTestCase {
             modelContainer: container,
             serverID: "A",
             fetchRequests: { await source.next() },
-            notify: { changes, serverID in await notifications.record(changes, serverID: serverID) }
+            notify: { change, serverID, _ in await notifications.record(change, serverID: serverID) }
         )
         for _ in responses {
             await poller.poll()
@@ -172,18 +171,23 @@ final class RequestStatusPollerTests: XCTestCase {
         media4k: Int? = 1,
         is4k: Bool = false
     ) throws -> RequestsResponse {
-        var mediaDetails: [String: Any] = ["id": 42, "status": media, "title": "Title"]
+        // Seerr's `GET /request` sends no title or name on media.
+        var mediaDetails: [String: Any] = ["id": 42, "tmdbId": 550, "status": media]
         if let media4k {
             mediaDetails["status4k"] = media4k
         }
+        var request: [String: Any] = [
+            "id": 7, "status": status, "createdAt": "2026-01-01", "updatedAt": "2026-01-01",
+            "type": "movie", "is4k": is4k,
+            "media": mediaDetails,
+            "requestedBy": ["id": 1]
+        ]
+        if status != 1 {
+            request["modifiedBy"] = ["id": 2]
+        }
         let json: [String: Any] = [
             "pageInfo": ["pages": 1, "pageSize": 50, "results": 1, "page": 1],
-            "results": [[
-                "id": 7, "status": status, "createdAt": "2026-01-01", "updatedAt": "2026-01-01",
-                "type": "movie", "is4k": is4k,
-                "media": mediaDetails,
-                "requestedBy": ["id": 1]
-            ]]
+            "results": [request]
         ]
         return try JSONDecoder().decode(RequestsResponse.self, from: JSONSerialization.data(withJSONObject: json))
     }
@@ -204,7 +208,8 @@ private actor Responses {
 private actor Notifications {
     private(set) var events: [String] = []
 
-    func record(_ changes: [RequestStatusChange], serverID: String) {
-        events += changes.map { "\(serverID):\($0.notificationTitle)" }
+    func record(_ change: RequestStatusChange, serverID: String) -> NotificationDeliveryOutcome {
+        events.append("\(serverID):\(change.notificationTitle)")
+        return .delivered
     }
 }

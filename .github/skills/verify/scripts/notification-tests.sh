@@ -11,17 +11,20 @@ suite_root="$test_root/Tests/NotificationClientTests"
 mkdir -p "$source_root" "$suite_root"
 
 for source in \
+    NotificationClient.swift \
     Core/NotificationManager.swift \
     Core/NotificationCenterClient.swift \
     Core/NotificationCategories.swift \
     Services/NotificationStore.swift \
     Services/RequestNotificationService.swift \
     Models/NotificationPreferences.swift \
-    Models/CachedRequestStatus.swift; do
+    Models/CachedRequestStatus.swift \
+    Models/RequestPollState.swift; do
     cp "$repo_root/Packages/NotificationClient/Sources/NotificationClient/$source" "$source_root/"
 done
 
-for suite in NotificationManagerTests RequestNotificationLifecycleTests; do
+for suite in NotificationManagerTests RequestNotificationLifecycleTests RequestNotificationOutcomeTests \
+    NotificationStoreTests NotificationStoreMigrationTests; do
     cp "$repo_root/Tests/NotificationClientTests/$suite.swift" "$suite_root/"
 done
 

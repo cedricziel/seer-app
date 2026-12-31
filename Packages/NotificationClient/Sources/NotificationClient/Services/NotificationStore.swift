@@ -119,7 +119,7 @@ actor NotificationStore {
         try context.save()
     }
 
-    /// Delete all cached statuses for a server
+    /// Delete all cached statuses and the poll state for a server
     func deleteAllCachedStatuses(forServerID serverID: String) throws {
         let context = ModelContext(modelContainer)
         let descriptor = FetchDescriptor<CachedRequestStatus>(
@@ -128,10 +128,38 @@ actor NotificationStore {
         for status in try context.fetch(descriptor) {
             context.delete(status)
         }
+        if let state = try Self.fetchPollState(serverID: serverID, in: context) {
+            context.delete(state)
+        }
+        try context.save()
+    }
+
+    // MARK: - Poll State
+
+    /// Highest request ID seen on a server, or nil before its first successful poll.
+    func fetchHighestSeenRequestID(serverID: String) throws -> Int? {
+        try Self.fetchPollState(serverID: serverID, in: ModelContext(modelContainer))?.highestRequestID
+    }
+
+    func saveHighestSeenRequestID(_ requestID: Int, serverID: String) throws {
+        let context = ModelContext(modelContainer)
+        if let state = try Self.fetchPollState(serverID: serverID, in: context) {
+            state.highestRequestID = requestID
+        } else {
+            context.insert(RequestPollState(serverID: serverID, highestRequestID: requestID))
+        }
         try context.save()
     }
 
     // MARK: - Private
+
+    private static func fetchPollState(serverID: String, in context: ModelContext) throws -> RequestPollState? {
+        var descriptor = FetchDescriptor<RequestPollState>(
+            predicate: #Predicate { $0.serverID == serverID }
+        )
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
 
     private static func fetchRow(
         requestID: Int,

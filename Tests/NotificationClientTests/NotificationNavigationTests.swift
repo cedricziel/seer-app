@@ -46,7 +46,7 @@ final class NotificationNavigationTests: XCTestCase {
         }
 
         private func makeManager() throws -> (NotificationManager, NavigationDelegate) {
-            let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
+            let schema = notificationSchema
             let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             let container = try ModelContainer(for: schema, configurations: [config])
             let manager = NotificationManager(

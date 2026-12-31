@@ -93,9 +93,8 @@ final class NotificationManagerTests: XCTestCase {
     #endif
 
     private func makeManager(center: InMemoryNotificationCenter) throws -> NotificationManager {
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let configuration = ModelConfiguration(schema: notificationSchema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: notificationSchema, configurations: [configuration])
         return NotificationManager(modelContainer: container, notificationCenter: center)
     }
 }
@@ -103,6 +102,8 @@ final class NotificationManagerTests: XCTestCase {
 @MainActor
 final class InMemoryNotificationCenter: NotificationCenterClient {
     var onAuthorizationCheck: (() -> Void)?
+    var authorizationError: (any Error)?
+    var addError: (any Error)?
     var status: UNAuthorizationStatus
     private(set) var authorizationRequests = 0
     private(set) var pendingRequests: [UNNotificationRequest] = []
@@ -118,6 +119,9 @@ final class InMemoryNotificationCenter: NotificationCenterClient {
 
     func requestAuthorization() async throws -> Bool {
         authorizationRequests += 1
+        if let authorizationError {
+            throw authorizationError
+        }
         status = .authorized
         return true
     }
@@ -125,6 +129,9 @@ final class InMemoryNotificationCenter: NotificationCenterClient {
     func setup(delegate _: any UNUserNotificationCenterDelegate) {}
 
     func add(_ request: UNNotificationRequest) async throws {
+        if let addError {
+            throw addError
+        }
         pendingRequests.append(request)
     }
 

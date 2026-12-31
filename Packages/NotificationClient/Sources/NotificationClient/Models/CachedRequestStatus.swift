@@ -45,9 +45,9 @@ public final class CachedRequestStatus {
 
 /// Status changes that warrant notifications
 public enum RequestStatusChange: Sendable {
-    case approved(requestID: Int, title: String)
-    case available(requestID: Int, title: String)
-    case declined(requestID: Int, title: String)
+    case approved(requestID: Int, title: String?)
+    case available(requestID: Int, title: String?)
+    case declined(requestID: Int, title: String?)
 
     /// Human-readable status description for notifications
     public var notificationTitle: String {
@@ -65,11 +65,14 @@ public enum RequestStatusChange: Sendable {
     public var notificationBody: String {
         switch self {
         case let .approved(_, title):
-            "\"\(title)\" has been approved and will be processed."
+            title.map { "\"\($0)\" has been approved and will be processed." }
+                ?? "A requested title has been approved and will be processed."
         case let .available(_, title):
-            "\"\(title)\" is now available to watch."
+            title.map { "\"\($0)\" is now available to watch." }
+                ?? "A requested title is now available to watch."
         case let .declined(_, title):
-            "Your request for \"\(title)\" was declined."
+            title.map { "Your request for \"\($0)\" was declined." }
+                ?? "A media request was declined."
         }
     }
 
@@ -79,6 +82,24 @@ public enum RequestStatusChange: Sendable {
              let .available(id, _),
              let .declined(id, _):
             id
+        }
+    }
+
+    /// Nil when the media's title is not known.
+    public var title: String? {
+        switch self {
+        case let .approved(_, title),
+             let .available(_, title),
+             let .declined(_, title):
+            title
+        }
+    }
+
+    func titled(_ title: String?) -> RequestStatusChange {
+        switch self {
+        case .approved: .approved(requestID: requestID, title: title)
+        case .available: .available(requestID: requestID, title: title)
+        case .declined: .declined(requestID: requestID, title: title)
         }
     }
 }

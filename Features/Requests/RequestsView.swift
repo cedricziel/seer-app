@@ -385,10 +385,12 @@ struct RequestRowView: View {
             RequestStatusBadge(status: .approved, style: .full)
         case .declined:
             RequestStatusBadge(status: .declined, style: .full)
-        case .available:
-            RequestStatusBadge(status: .available, style: .full)
-        case .processing:
-            RequestStatusBadge(status: .processing, style: .full)
+        case .failed:
+            RequestStatusBadge(status: .failed, style: .full)
+        case .completed:
+            RequestStatusBadge(status: .completed, style: .full)
+        case .unknown:
+            RequestStatusBadge(status: .unknown, style: .full)
         }
     }
 
@@ -428,8 +430,9 @@ struct RequestRowView: View {
         case .pending: .orange
         case .approved: .blue
         case .declined: .red
-        case .available: .green
-        case .processing: .purple
+        case .failed: .red
+        case .completed: .green
+        case .unknown: .secondary
         }
     }
 }

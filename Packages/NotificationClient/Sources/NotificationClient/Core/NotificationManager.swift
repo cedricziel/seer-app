@@ -82,7 +82,7 @@ public final class NotificationManager: NSObject {
     }
 
     @discardableResult
-    private func refreshAuthorization() async -> UNAuthorizationStatus {
+    func refreshAuthorization() async -> UNAuthorizationStatus {
         let status = await notificationCenter.authorizationStatus()
         isAuthorized = status == .authorized || status == .provisional
         return status
@@ -102,6 +102,8 @@ public final class NotificationManager: NSObject {
 
     /// Schedule a notification
     /// - Parameter canDeliver: Rechecked after authorization lookup to suppress retired sessions.
+    /// - Returns: Whether the notification center accepted the notification.
+    @discardableResult
     public func scheduleNotification(
         title: String,
         body: String,
@@ -109,10 +111,12 @@ public final class NotificationManager: NSObject {
         userInfo: [String: Any] = [:],
         identifier: String = UUID().uuidString,
         canDeliver: @MainActor () -> Bool = { true }
-    ) async throws {
-        #if !os(tvOS)
+    ) async throws -> Bool {
+        #if os(tvOS)
+            return false
+        #else
             await refreshAuthorization()
-            guard isAuthorized, canDeliver() else { return }
+            guard isAuthorized, canDeliver() else { return false }
 
             let content = UNMutableNotificationContent()
             content.title = title
@@ -128,6 +132,7 @@ public final class NotificationManager: NSObject {
             )
 
             try await notificationCenter.add(request)
+            return true
         #endif
     }
 
