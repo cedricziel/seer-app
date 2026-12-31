@@ -122,8 +122,18 @@ used.
 | Need | Command |
 |---|---|
 | Ad-hoc TestFlight build from local | `make fastlane-beta` |
-| Force-rebuild App Store submission (skips graduation) | `make fastlane-release submit:true` |
+| Rebuild and submit the iOS app for review (skips graduation) | `SUBMIT_FOR_REVIEW=true make fastlane-release` |
 | Inspect what would be built | `make version` |
+
+Without `SUBMIT_FOR_REVIEW=true`, `make fastlane-release` uploads the build but
+does not submit it. Passing `submit:true` to `make` does not work.
+
+## Approval gates
+
+The `testflight` job runs in the `staging` GitHub Actions environment, and the
+`app-store` job runs in `production`. Neither environment requires a reviewer.
+To hold an upload for approval, add required reviewers to `staging`. To hold an
+App Store submission, add them to `production`.
 
 ## File map
 
