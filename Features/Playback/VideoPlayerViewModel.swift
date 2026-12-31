@@ -158,8 +158,8 @@ public final class VideoPlayerViewModel {
         isStopped = false
         loadGeneration += 1
         loadTask = Task { [weak self] in
-            // The server must see the old session end before the new one starts.
-            await stopReport?.value
+            // The server should see the old session end before the new one starts.
+            await stopReport?.waitBriefly()
             guard let self, !Task.isCancelled, !isStopped else { return }
             await loadMedia(startPositionTicks: startPositionTicks)
             guard !Task.isCancelled, !isStopped, isReady, errorMessage == nil else { return }
@@ -698,6 +698,26 @@ public final class VideoPlayerViewModel {
         return Task {
             try? await service.reportPlaybackStopped(state: state)
         }
+    }
+}
+
+// MARK: - Stop Reports
+
+private extension Task where Success == Void, Failure == Never {
+    /// Waits a few seconds at most, so an unreachable server cannot hold up playback.
+    /// The task keeps running.
+    func waitBriefly() async {
+        let (finished, continuation) = AsyncStream.makeStream(of: Void.self)
+        Task<Void, Never> {
+            await value
+            continuation.finish()
+        }
+        let limit = Task<Void, Never> {
+            try? await Task<Never, Never>.sleep(for: .seconds(3))
+            continuation.finish()
+        }
+        for await _ in finished {}
+        limit.cancel()
     }
 }
 

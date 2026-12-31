@@ -82,6 +82,15 @@ final class PlaybackSessionTests: XCTestCase {
         XCTAssertEqual(reload.ticks("StartTimeTicks"), 300_000_000)
     }
 
+    func testRetryReloadsWhenTheStopReportGetsNoAnswer() async throws {
+        try await load(seekingTo: 30)
+        PlaybackServerStub.holdsStopReports = true
+
+        model.retry()
+
+        try await waitUntil { PlaybackServerStub.requests(to: "PlaybackInfo").count == 2 }
+    }
+
     /// Seeks only once the item is ready: AVPlayer never completes a seek on a failed item.
     private func load(seekingTo seconds: Double) async throws {
         await model.loadMedia()
@@ -123,6 +132,7 @@ private final class PlaybackServerStub: URLProtocol, @unchecked Sendable {
     private struct State: Sendable {
         var requests: [Request] = []
         var playbackInfoStatus = 200
+        var holdsStopReports = false
         var media: URL?
     }
 
@@ -135,6 +145,11 @@ private final class PlaybackServerStub: URLProtocol, @unchecked Sendable {
     static var playbackInfoStatus: Int {
         get { state.withLock { $0.playbackInfoStatus } }
         set { state.withLock { $0.playbackInfoStatus = newValue } }
+    }
+
+    static var holdsStopReports: Bool {
+        get { state.withLock { $0.holdsStopReports } }
+        set { state.withLock { $0.holdsStopReports = newValue } }
     }
 
     static func requests(to endpoint: String) -> [Request] {
@@ -158,6 +173,9 @@ private final class PlaybackServerStub: URLProtocol, @unchecked Sendable {
         let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
         let recorded = Request(path: url.path, body: body)
         Self.state.withLock { $0.requests.append(recorded) }
+        if url.path.hasSuffix("/Stopped"), Self.holdsStopReports {
+            return
+        }
         let isNegotiation = url.path.hasSuffix("/PlaybackInfo")
         let status = isNegotiation ? Self.playbackInfoStatus : 204
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
