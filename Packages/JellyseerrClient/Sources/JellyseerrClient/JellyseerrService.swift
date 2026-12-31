@@ -127,8 +127,9 @@ public actor JellyseerrService {
         var components = try serverURL
             .appendingPathComponent("api/v1/search")
             .urlComponents()
-        components.queryItems = [
-            URLQueryItem(name: "query", value: query),
+        // Seerr rejects reserved characters that `queryItems` leaves unescaped.
+        components.percentEncodedQueryItems = [
+            URLQueryItem(name: "query", value: query.addingPercentEncoding(withAllowedCharacters: .unreserved)),
             URLQueryItem(name: "page", value: String(page))
         ]
 
@@ -651,6 +652,13 @@ public actor JellyseerrService {
     public func getAPIKey() -> String? {
         apiKey
     }
+}
+
+private extension CharacterSet {
+    /// RFC 3986 unreserved characters. `.alphanumerics` would also allow non-ASCII letters.
+    static let unreserved = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
 }
 
 // MARK: - Additional Models
