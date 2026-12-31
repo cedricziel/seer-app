@@ -31,14 +31,28 @@ public final class LibrarySyncService {
         let existingLibraries = try modelContext.fetch(descriptor)
         let serverIds = Set(serverLibraries.map(\.id))
 
-        // Remove libraries that no longer exist on server
-        for library in existingLibraries where !serverIds.contains(library.id) {
+        // Remove libraries that no longer exist on server, and the extra rows an
+        // iCloud import from another device can add.
+        var existingByID: [String: CachedLibrary] = [:]
+        for library in existingLibraries {
+            guard serverIds.contains(library.id) else {
+                modelContext.delete(library)
+                continue
+            }
+            guard let kept = existingByID[library.id] else {
+                existingByID[library.id] = library
+                continue
+            }
+            // Deleting a library cascades to its items.
+            for item in library.items ?? [] {
+                item.library = kept
+            }
             modelContext.delete(library)
         }
 
         // Update or create libraries
         for serverLibrary in serverLibraries {
-            if let existing = existingLibraries.first(where: { $0.id == serverLibrary.id }) {
+            if let existing = existingByID[serverLibrary.id] {
                 // Update existing
                 existing.name = serverLibrary.name
                 existing.collectionType = serverLibrary.collectionType?.rawValue
