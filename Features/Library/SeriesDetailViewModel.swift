@@ -85,7 +85,8 @@ final class SeriesDetailViewModel {
     /// Loads all seasons for the series. `isLoadingSeasons` is cleared as
     /// soon as the season list itself is known, so the chip row can render
     /// immediately; the initial-season scan that follows only occupies the
-    /// per-season `isLoadingEpisodes` flags, not the whole section.
+    /// per-season `isLoadingEpisodes` flags, not the whole section. The offline
+    /// cache, which fetches every season in turn, is filled last.
     func loadSeasons() async {
         isLoadingSeasons = true
 
@@ -111,18 +112,18 @@ final class SeriesDetailViewModel {
 
         errorMessage = nil
 
+        let configurationID = appState.serviceConfigurationID
+        let serverConfig = appState.activeServer
+        var loaded = false
         do {
-            seasons = try await service.getSeasons(seriesId: series.id)
-            isShowingCachedData = false
-
-            // Sync to cache
-            if let serverConfig = appState.activeServer {
-                try? await mediaItemSyncService?.syncSeriesDetails(
-                    seriesId: series.id,
-                    serverConfig: serverConfig,
-                    service: service
-                )
+            let result = try await service.getSeasons(seriesId: series.id)
+            guard configurationID == appState.serviceConfigurationID else {
+                isLoadingSeasons = false
+                return
             }
+            seasons = result
+            isShowingCachedData = false
+            loaded = true
         } catch {
             if seasons.isEmpty {
                 errorMessage = error.localizedDescription
@@ -131,6 +132,15 @@ final class SeriesDetailViewModel {
 
         isLoadingSeasons = false
         await selectInitialSeasonIfNeeded()
+
+        if loaded, let serverConfig {
+            try? await mediaItemSyncService?.syncSeriesDetails(
+                seriesId: series.id,
+                serverConfig: serverConfig,
+                service: service,
+                isCurrent: { [appState] in configurationID == appState.serviceConfigurationID }
+            )
+        }
     }
 
     /// Loads cached seasons from SwiftData

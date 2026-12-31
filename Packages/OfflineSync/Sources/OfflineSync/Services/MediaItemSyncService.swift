@@ -60,27 +60,34 @@ public final class MediaItemSyncService {
         try await syncItems(items, serverConfig: serverConfig, library: nil)
     }
 
-    /// Syncs series details (seasons and episodes)
+    /// Syncs series details (seasons and episodes), one season at a time.
+    /// Stops without writing once the task is cancelled or `isCurrent` is false.
     public func syncSeriesDetails(
         seriesId: String,
         serverConfig: ServerConfiguration,
-        service: JellyfinService
+        service: JellyfinService,
+        isCurrent: () -> Bool = { true }
     ) async throws {
         // Fetch seasons
         let seasons = try await service.getSeasons(seriesId: seriesId)
+        try Task.checkCancellation()
+        guard isCurrent() else { return }
         try await syncItems(seasons, serverConfig: serverConfig, library: nil)
+        linkSeasonsToSeries(seriesId: seriesId, seasons: seasons, serverConfigurationID: serverConfig.id)
 
         // Fetch episodes for each season
         for season in seasons {
             let episodes = try await service.getEpisodes(seasonId: season.id)
+            try Task.checkCancellation()
+            guard isCurrent() else { return }
             try await syncItems(episodes, serverConfig: serverConfig, library: nil)
 
             // Link episodes to season
             linkEpisodesToSeason(seasonId: season.id, episodes: episodes, serverConfigurationID: serverConfig.id)
         }
 
-        // Link seasons to series
-        linkSeasonsToSeries(seriesId: seriesId, seasons: seasons, serverConfigurationID: serverConfig.id)
+        // Saves the links made after the last `syncItems`.
+        try modelContext.save()
     }
 
     public func updateCachedItemProgress(
