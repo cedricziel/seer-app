@@ -115,16 +115,16 @@ public actor RequestStatusPoller {
     }
 
     /// Perform a single poll (can be called from background task). A call made
-    /// while a poll is running joins it, so that no change is notified twice.
+    /// while a poll is running joins it, so that no change is notified twice,
+    /// and cancelling any caller ends that shared poll.
     /// - Returns: Whether the poll ran to completion.
     @discardableResult
     public func poll() async -> Bool {
-        if let currentPoll {
-            return await currentPoll.value
+        let task = currentPoll ?? Task {
+            defer { currentPoll = nil }
+            return await performPoll()
         }
-        let task = Task { await performPoll() }
         currentPoll = task
-        defer { currentPoll = nil }
         return await withTaskCancellationHandler {
             await task.value
         } onCancel: {

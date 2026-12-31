@@ -215,6 +215,23 @@ import XCTest
             XCTAssertEqual(bodies, [declinedBody])
         }
 
+        func testCancellingAJoinedPollEndsIt() async throws {
+            let started = expectation(description: "lookup started")
+            let poller = try makePoller([request()], [request(status: 3)])
+            await poller.poll()
+            await lookups.hang()
+            await lookups.onLookup { started.fulfill() }
+            let foreground = Task { await poller.poll() }
+            await fulfillment(of: [started], timeout: 5)
+            let background = Task { await poller.poll() }
+            background.cancel()
+
+            let completed = await [foreground.value, background.value]
+
+            XCTAssertEqual(completed, [false, false])
+            XCTAssertTrue(bodies.isEmpty)
+        }
+
         func testPollReportsFailure() async throws {
             let poller = try makePoller()
 
