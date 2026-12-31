@@ -338,6 +338,21 @@ public final class DownloadManager {
         await refresh()
     }
 
+    /// What the row button does while a download is in flight: pause a running
+    /// transfer, or remove one that has not started and so has nothing to keep.
+    public func stopDownload(_ downloadID: UUID) async throws {
+        guard let download = try await store.fetchDownload(id: downloadID) else { return }
+        switch download.state {
+        case .downloading:
+            try await pauseDownload(downloadID)
+        case .pending, .waitingForWiFi:
+            try await cancelDownload(downloadID)
+        case .paused, .completed, .failed:
+            // The row moved on since the button was drawn
+            await refresh()
+        }
+    }
+
     /// Resume a paused or retry a failed download
     public func resumeDownload(_ downloadID: UUID) async throws {
         guard let download = try await store.fetchDownload(id: downloadID),

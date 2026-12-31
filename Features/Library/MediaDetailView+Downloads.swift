@@ -118,13 +118,13 @@ extension MediaDetailView {
         }
     }
 
-    func cancelEpisodeDownload(_ episode: MediaItem) async {
+    func stopEpisodeDownload(_ episode: MediaItem) async {
         guard let manager = downloadManager,
               let download = await manager.download(
                   forItemID: episode.id, serverID: appState.activeServerKey ?? "default"
               ) else { return }
         await downloadFeedback.perform {
-            try await manager.cancelDownload(download.id)
+            try await manager.stopDownload(download.id)
         }
         await updateEpisodeDownloadStates(episodes: [episode])
     }
