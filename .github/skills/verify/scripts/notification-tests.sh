@@ -24,7 +24,7 @@ for source in \
 done
 
 for suite in NotificationManagerTests RequestNotificationLifecycleTests RequestNotificationOutcomeTests \
-    NotificationStoreTests NotificationStoreMigrationTests; do
+    NotificationStoreTests NotificationStoreMigrationTests NotificationPreferencesTests; do
     cp "$repo_root/Tests/NotificationClientTests/$suite.swift" "$suite_root/"
 done
 
