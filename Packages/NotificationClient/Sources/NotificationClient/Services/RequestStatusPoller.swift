@@ -21,6 +21,9 @@ public actor RequestStatusPoller {
     public nonisolated let serverID: String
 
     private var jellyseerrService: JellyseerrService?
+    private let fetchAPIUserID: (@Sendable () async throws -> Int)?
+    private var apiUserID: Int?
+    private var jellyfinUserID: String?
     private var pollingTask: Task<Void, Never>?
     private var currentPoll: Task<Bool, Never>?
     /// Tests use this to tell when a second call has joined a running poll.
@@ -51,12 +54,15 @@ public actor RequestStatusPoller {
         fetchRequests = nil
         fetchTitle = nil
         titleTimeout = .seconds(5)
+        fetchAPIUserID = nil
         self.serverID = serverID
     }
 
     init(
         modelContainer: ModelContainer,
         serverID: String,
+        jellyfinUserID: String? = nil,
+        fetchAPIUserID: @escaping @Sendable () async throws -> Int = { 1 },
         fetchRequests: @escaping @Sendable () async throws -> RequestsResponse,
         fetchTitle: TitleFetch? = nil,
         titleTimeout: Duration = .seconds(5),
@@ -64,6 +70,8 @@ public actor RequestStatusPoller {
     ) {
         store = NotificationStore(modelContainer: modelContainer)
         self.serverID = serverID
+        self.jellyfinUserID = jellyfinUserID
+        self.fetchAPIUserID = fetchAPIUserID
         self.fetchRequests = fetchRequests
         self.fetchTitle = fetchTitle
         self.titleTimeout = titleTimeout
@@ -77,12 +85,15 @@ public actor RequestStatusPoller {
     // MARK: - Configuration
 
     /// Configure with Jellyseerr credentials
-    public func configure(serverURL: URL, apiKey: String) {
-        configure(serverURL: serverURL, apiKey: apiKey, session: nil)
+    /// - Parameter jellyfinUserID: The server's signed-in Jellyfin user, whose requests count as own.
+    public func configure(serverURL: URL, apiKey: String, jellyfinUserID: String? = nil) {
+        configure(serverURL: serverURL, apiKey: apiKey, jellyfinUserID: jellyfinUserID, session: nil)
     }
 
-    func configure(serverURL: URL, apiKey: String, session: URLSession?) {
+    func configure(serverURL: URL, apiKey: String, jellyfinUserID: String? = nil, session: URLSession?) {
         guard !isRetired else { return }
+        self.jellyfinUserID = jellyfinUserID
+        apiUserID = nil
         jellyseerrService = JellyseerrService(serverURL: serverURL, apiKey: apiKey, session: session)
     }
 
@@ -142,6 +153,8 @@ public actor RequestStatusPoller {
     private func performPoll() async -> Bool {
         do {
             guard let response = try await fetchCurrentRequests(), !isInterrupted else { return false }
+            let ownership = await currentOwnership()
+            let includingOthers = try await store.fetchPreferences().everyonesRequestsEnabled
 
             // Get cached statuses for this server only; request IDs collide across servers
             let cachedStatuses = try await store.fetchAllCachedStatuses(forServerID: serverID)
@@ -162,7 +175,9 @@ public actor RequestStatusPoller {
                 guard !isInterrupted else { return false }
                 let cached = cachedByID[request.id]
                 let isNew = cached == nil && request.id > highestSeen ?? .max
-                try await process(request, cached: cached, isNew: isNew)
+                try await process(
+                    request, cached: cached, isNew: isNew, ownership: ownership, includingOthers: includingOthers
+                )
             }
             guard !isInterrupted else { return false }
             try await store.saveHighestSeenRequestID(max(highestSeen ?? 0, newestID), serverID: serverID)
@@ -171,6 +186,18 @@ public actor RequestStatusPoller {
             print("[RequestStatusPoller] Poll failed: \(error)")
             return false
         }
+    }
+
+    /// Asks which account the API key acts as until the server has answered once.
+    private func currentOwnership() async -> RequestOwnership {
+        if apiUserID == nil {
+            if let fetchAPIUserID {
+                apiUserID = try? await fetchAPIUserID()
+            } else {
+                apiUserID = try? await jellyseerrService?.verifyAuth().id
+            }
+        }
+        return RequestOwnership(apiUserID: apiUserID, jellyfinUserID: jellyfinUserID)
     }
 
     private func fetchCurrentRequests() async throws -> RequestsResponse? {
@@ -183,17 +210,27 @@ public actor RequestStatusPoller {
     }
 
     /// A cached status only moves once its change is delivered or suppressed, so
-    /// that anything else is detected again by the next poll.
+    /// that anything else is detected again by the next poll. That includes
+    /// changes to a request whose owner cannot be told yet.
     private func process(
         _ request: MediaRequest,
         cached: CachedRequestStatusSnapshot?,
-        isNew: Bool
+        isNew: Bool,
+        ownership: RequestOwnership,
+        includingOthers: Bool
     ) async throws {
         let knownTitle = Self.genuineTitle(request.media.displayTitle) ?? Self.genuineTitle(cached?.mediaTitle)
         let baseline = cached.map { Baseline(status: $0.status, mediaStatus: $0.mediaStatus) }
             ?? (isNew ? Baseline.unseen : nil)
         let changes = baseline.map { Self.detectChanges(since: $0, in: request, title: knownTitle) } ?? []
-        let deferred = await deliver(changes, for: request)
+        // Decided before delivery, so that nothing is looked up for a filtered request.
+        let deferred = if let announced = ownership.changesToAnnounce(
+            changes, from: request.requestedBy, includingOthers: includingOthers
+        ) {
+            await deliver(announced, for: request)
+        } else {
+            changes
+        }
 
         var next = Baseline(request)
         // A status this app does not know must not replace the last one it did.

@@ -146,6 +146,7 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
         public let plexToken: String?
         public let plexUsername: String?
         public let jellyfinUsername: String?
+        public let jellyfinUserId: String?
         public let avatar: String?
         public let permissions: Int?
         public let userType: Int?

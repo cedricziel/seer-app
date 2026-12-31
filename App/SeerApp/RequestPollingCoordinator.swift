@@ -7,7 +7,7 @@ import SeerCore
 import SwiftData
 
 protocol RequestStatusPolling: Sendable {
-    func configure(serverURL: URL, apiKey: String) async
+    func configure(serverURL: URL, apiKey: String, jellyfinUserID: String?) async
     func startPolling() async
     func retire() async
     func poll() async -> Bool
@@ -21,6 +21,8 @@ struct RequestPollingConfiguration: Equatable {
     let serverKey: String
     let serverURL: URL
     let apiKey: String
+    /// Whose requests count as own, so another user signing in replaces the poller.
+    let jellyfinUserID: String?
 }
 
 @MainActor
@@ -29,7 +31,10 @@ extension RequestPollingConfiguration {
         guard appState.isAuthenticated, let serverKey = appState.activeServerKey,
               let serverURL = appState.jellyseerrServerURL, let apiKey = appState.jellyseerrAPIKey
         else { return nil }
-        self.init(serverKey: serverKey, serverURL: serverURL, apiKey: apiKey)
+        self.init(
+            serverKey: serverKey, serverURL: serverURL, apiKey: apiKey,
+            jellyfinUserID: appState.jellyfinUserID
+        )
     }
 }
 
@@ -102,7 +107,11 @@ final class RequestPollingCoordinator {
                 configuration: latest,
                 poller: poller,
                 retireNotifications: retireNotifications,
-                configured: Task { await poller.configure(serverURL: latest.serverURL, apiKey: latest.apiKey) }
+                configured: Task {
+                    await poller.configure(
+                        serverURL: latest.serverURL, apiKey: latest.apiKey, jellyfinUserID: latest.jellyfinUserID
+                    )
+                }
             )
         }
         if latest == nil {

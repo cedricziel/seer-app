@@ -18,13 +18,13 @@ let package = Package(
 )
 SWIFT
 cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/MediaRequest.swift" "$work/Sources/JellyseerrClient/"
-for file in NotificationClient Core/NotificationManager Core/NotificationCenterClient \
+for file in NotificationClient Core/NotificationManager Core/NotificationCenterClient Core/RequestOwnership \
     Core/NotificationCategories Models/CachedRequestStatus Models/NotificationPreferences Models/RequestPollState \
     Services/NotificationStore Services/RequestNotificationService Services/RequestStatusPoller; do
     cp "$repo/Packages/NotificationClient/Sources/NotificationClient/$file.swift" "$work/Sources/NotificationClient/"
 done
 for suite in NotificationManagerTests NotificationStoreTests NotificationStoreMigrationTests \
-    RequestStatusPollerTests RequestPollingRetirementTests RequestPollDeliveryTests; do
+    RequestStatusPollerTests RequestPollingRetirementTests RequestPollDeliveryTests RequestOwnershipTests; do
     cp "$repo/Tests/NotificationClientTests/$suite.swift" "$work/Tests/NotificationClientTests/"
 done
 # Only the network client is replaced. Tests supply responses, titles and a notification center.
@@ -34,9 +34,13 @@ public actor JellyseerrService {
     public enum Filter { case all }
     public enum Sort { case modified }
     public struct Details: Sendable { public let title: String, name: String }
+    public struct User: Sendable { public let id: Int }
     public init(serverURL: URL, apiKey: String, session: URLSession? = nil) {}
     public func getRequests(take: Int, skip: Int, filter: Filter, sort: Sort) async throws -> RequestsResponse {
         fatalError("Tests must use controlled responses")
+    }
+    public func verifyAuth() async throws -> User {
+        fatalError("Tests must use a controlled identity")
     }
     public func getMovieDetails(tmdbId: Int) async throws -> Details {
         fatalError("Tests must use controlled titles")
