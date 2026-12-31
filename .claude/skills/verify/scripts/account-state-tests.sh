@@ -14,9 +14,12 @@ jellyfin="$repo_root/Packages/JellyfinClient/Sources/JellyfinClient"
 fixtures="$repo_root/.claude/skills/verify/fixtures"
 mkdir -p "$verify_dir/Sources/SeerCore" "$verify_dir/Sources/JellyfinClient" "$verify_dir/Sources/SeerUI" \
     "$verify_dir/Sources/SeerApp" "$verify_dir/Tests/AccountTests"
-cp -p "$core/AppState.swift" "$core/JellyseerrPermissions.swift" "$core/Models/ServerConfiguration.swift" \
+cp -p "$core"/AppState*.swift "$core/JellyseerrPermissions.swift" "$core/Models/ServerConfiguration.swift" \
     "$core/Services/ServerURLResolver.swift" "$core/Services/ServerInfoFetcher.swift" \
     "$core/Services/AuthSessionEvent.swift" "$core/Services/ServerDeletionEvent.swift" \
+    "$core/Services/ActiveServerStore.swift" \
+    "$core/AppIntents/ServerEntity.swift" "$core/AppIntents/ServerEntityQuery.swift" \
+    "$core/AppIntents/AppIntentsContext.swift" \
     "$core/Utilities/WiFiNetworkStatus.swift" "$core/Onboarding/WelcomeStateResolver.swift" \
     "$fixtures/AccountDependencies.swift" "$verify_dir/Sources/SeerCore/"
 cp -p "$jellyfin/BonjourDiscovery.swift" "$jellyfin/Models/AuthResponse.swift" \

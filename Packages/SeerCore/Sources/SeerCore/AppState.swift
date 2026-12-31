@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftData
 import SwiftUI
@@ -72,6 +73,8 @@ public final class AppState: ObservableObject {
     // MARK: - SwiftData Context
 
     private var modelContext: ModelContext?
+    let activeServerStore: ActiveServerStore
+    private var cloudImportObservation: AnyCancellable?
 
     /// Public read-only accessor for the SwiftData context. Allows
     /// feature-layer view models to upsert records into shared models
@@ -93,11 +96,14 @@ public final class AppState: ObservableObject {
 
     public var activeServer: ServerConfiguration? {
         guard let context = modelContext else { return nil }
-        var descriptor = FetchDescriptor<ServerConfiguration>(
-            predicate: #Predicate { $0.isActive }
-        )
-        descriptor.fetchLimit = 1
-        return try? context.fetch(descriptor).first
+        if let id = activeServerStore.serverID {
+            var descriptor = FetchDescriptor<ServerConfiguration>(predicate: #Predicate { $0.id == id })
+            descriptor.fetchLimit = 1
+            if let server = try? context.fetch(descriptor).first {
+                return server
+            }
+        }
+        return fallbackActiveServer()
     }
 
     /// Changes whenever the active service endpoints, user, or saved credentials change.
@@ -264,8 +270,9 @@ public final class AppState: ObservableObject {
 
     // MARK: - Initialization
 
-    public init() {
+    public init(defaults: UserDefaults = .standard) {
         // ModelContext will be set via setModelContext
+        activeServerStore = ActiveServerStore(defaults: defaults)
         appIntentsIndexingEnabled = UserDefaults.standard.bool(
             forKey: AppIntentsKeys.indexingEnabled
         )
@@ -274,26 +281,19 @@ public final class AppState: ObservableObject {
     /// Set the model context for SwiftData operations
     public func setModelContext(_ context: ModelContext) {
         modelContext = context
+        recordActiveServer()
         updateAuthenticationState()
+        cloudImportObservation = observeCloudImports()
     }
 
     // MARK: - Server Management
 
-    /// Switch to a different server
+    /// Switch this device to a different server. Other devices keep theirs.
     public func switchServer(to serverID: UUID) {
-        guard let context = modelContext else { return }
+        guard let context = modelContext, let server = configuration(for: serverID) else { return }
 
-        // Deactivate all servers
-        let allServers = servers
-        for server in allServers {
-            server.isActive = false
-        }
-
-        // Activate the selected server
-        if let server = allServers.first(where: { $0.id == serverID }) {
-            server.isActive = true
-            server.lastUsed = Date()
-        }
+        activeServerStore.serverID = serverID
+        server.lastUsed = Date()
 
         try? context.save()
         objectWillChange.send()
@@ -301,20 +301,18 @@ public final class AppState: ObservableObject {
         clearJellyseerrPermissions() // Permissions need to be re-fetched for the new server
     }
 
-    /// Add a new server and optionally switch to it
+    /// Add a new server, and switch to it if it is the first one or marked active
     public func addServer(_ configuration: ServerConfiguration) {
         guard let context = modelContext else { return }
 
-        context.insert(configuration)
-
-        // If this is the first server, set it as active
-        if servers.count == 1 || configuration.isActive {
-            let allServers = servers
-            for server in allServers where server.id != configuration.id {
-                server.isActive = false
-            }
-            configuration.isActive = true
+        let others = servers
+        if others.isEmpty || configuration.isActive {
+            activeServerStore.serverID = configuration.id
         }
+        context.insert(configuration)
+        // Older versions on other devices show the flagged server, so exactly
+        // one row stays flagged and an existing flag is not moved.
+        configuration.isActive = !others.contains(where: \.isActive)
 
         try? context.save()
         objectWillChange.send()
@@ -335,16 +333,17 @@ public final class AppState: ObservableObject {
     public func deleteServer(_ configuration: ServerConfiguration) {
         guard let context = modelContext else { return }
 
-        let wasActive = configuration.isActive
+        let wasFlagged = configuration.isActive
         KeychainManager.shared.deleteServerCredentials(for: configuration.id)
         context.delete(configuration)
 
-        // If the deleted server was active, switch to another one
-        if wasActive, let firstServer = servers.first {
-            firstServer.isActive = true
+        // Older versions on other devices need one flagged server
+        if wasFlagged {
+            servers.first?.isActive = true
         }
 
         try? context.save()
+        recordActiveServer()
         objectWillChange.send()
         updateAuthenticationState()
         ServerDeletionEvent.post(serverID: configuration.id)
@@ -435,13 +434,12 @@ public final class AppState: ObservableObject {
 
     /// Update authentication state based on active server
     public func updateAuthenticationState() {
-        guard let server = activeServer else {
-            isAuthenticated = false
-            return
+        let isSignedIn = activeServerID.map {
+            KeychainManager.shared.getServerCredentials(for: $0).hasJellyfinCredentials
+        } ?? false
+        if isAuthenticated != isSignedIn {
+            isAuthenticated = isSignedIn
         }
-
-        let credentials = KeychainManager.shared.getServerCredentials(for: server.id)
-        isAuthenticated = credentials.hasJellyfinCredentials
     }
 
     /// Save Jellyfin credentials for a server

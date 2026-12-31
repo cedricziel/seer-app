@@ -54,6 +54,8 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 wifiMonitor.refresh()
+                // iCloud Keychain reports no changes, so check for synced logins here.
+                appState.refreshAfterSync()
             }
         }
         .onReceive(

@@ -31,11 +31,15 @@ final class AppEntityQueryTests: XCTestCase {
         container = try ModelContainer(for: schema, configurations: [configuration])
         serverID = UUID()
 
+        let appState = AppState()
+        appState.setModelContext(container.mainContext)
         AppIntentsContext.modelContainer = container
+        AppIntentsContext.appState = appState
     }
 
     override func tearDown() async throws {
         AppIntentsContext.modelContainer = nil
+        AppIntentsContext.appState = nil
         container = nil
         serverID = nil
         try await super.tearDown()

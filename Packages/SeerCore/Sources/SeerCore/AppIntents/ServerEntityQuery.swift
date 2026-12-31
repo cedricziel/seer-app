@@ -35,10 +35,8 @@ public struct ServerEntityQuery: EntityStringQuery {
         }
     }
 
-    /// Fetch with active-first ordering. Done in-memory because SwiftData's
-    /// `SortDescriptor` does not accept `Bool` key-paths (Bool is not
-    /// `Comparable` in Swift); sort by `lastUsed`/`name` at the database
-    /// level then promote the active row to the front in memory.
+    /// Sorted by `lastUsed`/`name` with this device's active server first.
+    @MainActor
     private static func fetchSorted(in context: ModelContext) -> [ServerConfiguration] {
         let descriptor = FetchDescriptor<ServerConfiguration>(
             sortBy: [
@@ -47,12 +45,8 @@ public struct ServerEntityQuery: EntityStringQuery {
             ]
         )
         let rows = (try? context.fetch(descriptor)) ?? []
-        return rows.sorted { lhs, rhs in
-            if lhs.isActive != rhs.isActive {
-                return lhs.isActive
-            }
-            return false
-        }
+        let activeID = AppIntentsContext.appState?.activeServerID
+        return rows.filter { $0.id == activeID } + rows.filter { $0.id != activeID }
     }
 
     /// Default result is the active server. Used when an intent has an
@@ -60,19 +54,14 @@ public struct ServerEntityQuery: EntityStringQuery {
     /// one (matches Decision D3 — single-server hybrid resolution).
     public func defaultResult() async -> ServerEntity? {
         await MainActor.run {
-            guard let context = AppIntentsContext.mainContext else { return nil }
-            var descriptor = FetchDescriptor<ServerConfiguration>(
-                predicate: #Predicate { $0.isActive }
-            )
-            descriptor.fetchLimit = 1
-            return (try? context.fetch(descriptor).first).map(Self.entity)
+            AppIntentsContext.appState?.activeServer.map(Self.entity)
         }
     }
 
     // MARK: - Private
 
     @MainActor
-    private func fetch<T>(_ work: (ModelContext) -> T) async throws -> T {
+    private func fetch<T>(_ work: @MainActor (ModelContext) -> T) async throws -> T {
         guard let context = AppIntentsContext.mainContext else {
             let configuration = ModelConfiguration(
                 isStoredInMemoryOnly: true,
@@ -87,7 +76,12 @@ public struct ServerEntityQuery: EntityStringQuery {
         return work(context)
     }
 
+    @MainActor
     private static func entity(from server: ServerConfiguration) -> ServerEntity {
-        ServerEntity(id: server.id, name: server.name, isActive: server.isActive)
+        ServerEntity(
+            id: server.id,
+            name: server.name,
+            isActive: server.id == AppIntentsContext.appState?.activeServerID
+        )
     }
 }

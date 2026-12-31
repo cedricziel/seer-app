@@ -13,6 +13,8 @@ public final class ServerConfiguration: Identifiable {
     public var jellyfinUserID: String?
     public var lastUsed: Date?
     public var createdAt: Date = Date()
+    /// The server that app versions before per-device selection show. Newer
+    /// versions only read it once, to seed `AppState.activeServer`.
     public var isActive: Bool = false
 
     /// Internal URL for local network access (optional)
