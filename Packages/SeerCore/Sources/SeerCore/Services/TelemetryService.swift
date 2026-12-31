@@ -309,6 +309,7 @@ public final class TelemetryService: NSObject, @unchecked Sendable {
 
             let count = payloads.count
             let jsonDataList = payloads.map { $0.jsonRepresentation() }
+            let samples = payloads.flatMap(\.telemetrySamples)
 
             Task { @MainActor in
                 guard DiagnosticsConsent.shared.performanceMetricsEnabled else {
@@ -320,6 +321,10 @@ public final class TelemetryService: NSObject, @unchecked Sendable {
 
                 Self.logger.info("Received \(count) metric payload(s)")
 
+                for sample in samples {
+                    recordMetric(name: sample.name, value: sample.value, unit: sample.unit)
+                }
+
                 for jsonData in jsonDataList {
                     if isInitialized {
                         addBreadcrumb(
@@ -328,10 +333,6 @@ public final class TelemetryService: NSObject, @unchecked Sendable {
                             level: .info,
                             data: ["payloadSize": jsonData.count]
                         )
-
-                        if let metrics = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
-                            recordMetricsFromPayload(metrics)
-                        }
                     }
 
                     if let jsonString = String(data: jsonData, encoding: .utf8) {
@@ -379,24 +380,6 @@ public final class TelemetryService: NSObject, @unchecked Sendable {
     #endif
 
     // MARK: - Private Helpers
-
-    private func recordMetricsFromPayload(_ metrics: [String: Any]) {
-        if let appLaunch = metrics["applicationLaunchMetrics"] as? [String: Any],
-           let timeToFirstDraw = appLaunch["histogrammedTimeToFirstDraw"] as? [String: Any],
-           let avg = timeToFirstDraw["averageValue"] as? Double {
-            recordMetric(name: "app.launch.time_to_first_draw", value: avg, unit: "ms")
-        }
-
-        if let memoryMetrics = metrics["memoryMetrics"] as? [String: Any],
-           let peakMemory = memoryMetrics["peakMemoryUsage"] as? Double {
-            recordMetric(name: "app.memory.peak_usage", value: peakMemory, unit: "bytes")
-        }
-
-        if let cpuMetrics = metrics["cpuMetrics"] as? [String: Any],
-           let cumulativeCPU = cpuMetrics["cumulativeCPUTime"] as? Double {
-            recordMetric(name: "app.cpu.cumulative_time", value: cumulativeCPU, unit: "ms")
-        }
-    }
 
     private func attributeValue(from value: Any) -> AttributeValue {
         switch value {
