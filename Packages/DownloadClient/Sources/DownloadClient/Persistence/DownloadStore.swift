@@ -136,6 +136,24 @@ public actor DownloadStore {
         try context.save()
     }
 
+    /// Move the server's `.waitingForWiFi` rows to `.pending`.
+    /// One actor step, so concurrent callers cannot both claim a row.
+    /// - Parameter serverID: `nil` matches every server.
+    func requeueDownloadsWaitingForWiFi(serverID: String?) throws -> [UUID] {
+        let waitingRaw = DownloadState.waitingForWiFi.rawValue
+        let context = ModelContext(modelContainer)
+        let descriptor = FetchDescriptor<Download>(
+            predicate: #Predicate { $0.stateRawValue == waitingRaw },
+            sortBy: [SortDescriptor(\.addedDate)]
+        )
+        let downloads = try context.fetch(descriptor).filter { serverID == nil || $0.serverID == serverID }
+        for download in downloads {
+            download.state = .pending
+        }
+        try context.save()
+        return downloads.map(\.id)
+    }
+
     /// Update download file path
     public func updateFilePath(downloadID: UUID, relativePath: String) throws {
         let context = ModelContext(modelContainer)

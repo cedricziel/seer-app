@@ -12,6 +12,7 @@ cp "$repo_root"/Packages/DownloadClient/Sources/DownloadClient/Models/*.swift \
     "$repo_root/Packages/DownloadClient/Sources/DownloadClient/Services/BackgroundSessionManager.swift" \
     "$repo_root/Packages/DownloadClient/Sources/DownloadClient/Services/DownloadStorage.swift" \
     "$repo_root/Packages/DownloadClient/Sources/DownloadClient/Services/DownloadStartClaims.swift" \
+    "$repo_root/Packages/DownloadClient/Sources/DownloadClient/Services/DownloadNetworkPolicy.swift" \
     "$verify_dir/Sources/DownloadClient/"
 cp "$repo_root/Packages/JellyfinClient/Sources/JellyfinClient/Models/MediaItem.swift" \
     "$verify_dir/Sources/JellyfinClient/"
@@ -20,6 +21,7 @@ cp "$repo_root/Features/Downloads/DownloadPlaybackDestination.swift" "$verify_di
 cp "$repo_root/Tests/DownloadClientTests/BackgroundSessionManagerTests.swift" \
     "$repo_root/Tests/DownloadClientTests/DownloadTransferTests.swift" \
     "$repo_root/Tests/DownloadClientTests/DownloadStartClaimsTests.swift" \
+    "$repo_root/Tests/DownloadClientTests/DownloadNetworkPolicyTests.swift" \
     "$repo_root/Tests/DownloadClientTests/DownloadStoragePathTests.swift" \
     "$repo_root/Tests/DownloadClientTests/DownloadPlaybackProgressTests.swift" \
     "$verify_dir/Tests/DownloadClientTests/"

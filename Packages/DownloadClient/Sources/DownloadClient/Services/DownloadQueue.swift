@@ -17,7 +17,7 @@ public actor DownloadQueue {
 
     /// Current network status
     private var isConnected: Bool = true
-    private var isOnWiFi: Bool = false
+    private var isOnAllowedNetwork: Bool = false
 
     /// Whether queue processing is paused
     private var isPaused: Bool = false
@@ -28,7 +28,7 @@ public actor DownloadQueue {
     /// Callback when a download should start
     public var onShouldStartDownload: (@Sendable (UUID) async -> Void)?
 
-    /// Callback when network status changes (isConnected, isOnWiFi)
+    /// Callback when network status changes (isConnected, allowsWiFiOnly)
     public var onNetworkStatusChanged: (@Sendable (Bool, Bool) async -> Void)?
 
     /// Set the callback for when a download should start
@@ -47,7 +47,13 @@ public actor DownloadQueue {
     }
 
     public init(maxConcurrent: Int = 2) {
+        self.init(maxConcurrent: maxConcurrent, monitorsNetwork: true)
+    }
+
+    /// - Parameter monitorsNetwork: `false` leaves the network status to `updateNetworkStatus`.
+    init(maxConcurrent: Int = 2, monitorsNetwork: Bool) {
         self.maxConcurrent = maxConcurrent
+        guard monitorsNetwork else { return }
         Task { [weak self] in
             await self?.setupNetworkMonitoring()
         }
@@ -60,23 +66,27 @@ public actor DownloadQueue {
             Task { [weak self] in
                 await self?.updateNetworkStatus(
                     connected: path.status == .satisfied,
-                    wifi: path.usesInterfaceType(.wifi)
+                    allowsWiFiOnly: DownloadNetworkPolicy.allowsWiFiOnlyTransfers(
+                        usesWiFi: path.usesInterfaceType(.wifi),
+                        usesWiredEthernet: path.usesInterfaceType(.wiredEthernet),
+                        isExpensive: path.isExpensive
+                    )
                 )
             }
         }
         pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
     }
 
-    private func updateNetworkStatus(connected: Bool, wifi: Bool) async {
+    func updateNetworkStatus(connected: Bool, allowsWiFiOnly: Bool) async {
         isConnected = connected
-        isOnWiFi = wifi
+        isOnAllowedNetwork = allowsWiFiOnly
 
         // Notify listeners of network change
-        await onNetworkStatusChanged?(connected, wifi)
+        await onNetworkStatusChanged?(connected, allowsWiFiOnly)
 
         // Process queue if network became available and WiFi conditions are met:
-        // with WiFi-only enabled we need WiFi, otherwise any connection will do.
-        if connected, !isPaused, !wifiOnlyEnabled || wifi {
+        // with WiFi-only enabled we need an allowed network, otherwise any connection will do.
+        if connected, !isPaused, !wifiOnlyEnabled || allowsWiFiOnly {
             await processQueue()
         }
     }
@@ -115,9 +125,9 @@ public actor DownloadQueue {
         isConnected
     }
 
-    /// Whether we're on WiFi
-    public var isWiFiConnected: Bool {
-        isOnWiFi
+    /// Whether the current network satisfies the WiFi-only setting (WiFi or wired Ethernet)
+    public var allowsWiFiOnlyTransfers: Bool {
+        isOnAllowedNetwork
     }
 
     /// Whether queue is paused
@@ -127,7 +137,7 @@ public actor DownloadQueue {
 
     /// Whether downloads are blocked due to WiFi-only setting
     public var isBlockedByWiFiOnly: Bool {
-        wifiOnlyEnabled && !isOnWiFi
+        wifiOnlyEnabled && !isOnAllowedNetwork
     }
 
     // MARK: - Queue Management
@@ -201,8 +211,8 @@ public actor DownloadQueue {
         // Don't process if paused or disconnected
         guard !isPaused, isConnected else { return }
 
-        // If WiFi-only is enabled and we're not on WiFi, don't start new downloads
-        if wifiOnlyEnabled, !isOnWiFi {
+        // If WiFi-only is enabled and the network is not allowed, don't start new downloads
+        if wifiOnlyEnabled, !isOnAllowedNetwork {
             return
         }
 
@@ -222,7 +232,7 @@ public actor DownloadQueue {
 
     /// Check if a WiFi-only download should proceed
     public func shouldProceedWiFiOnly() -> Bool {
-        isOnWiFi
+        isOnAllowedNetwork
     }
 
     /// Get all queued download IDs (pending + active)

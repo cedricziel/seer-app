@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class DownloadRegressionTests: XCTestCase {
     private var manager: DownloadManager!
+    private var queue: DownloadQueue!
     private var sessionManager: BackgroundSessionManager!
     private var directory: URL!
 
@@ -23,9 +24,10 @@ final class DownloadRegressionTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DownloadRequestTrap.self]
         sessionManager = BackgroundSessionManager(configuration: configuration)
+        queue = DownloadQueue(monitorsNetwork: false)
         manager = try DownloadManager(
             modelContainer: container, storage: DownloadStorage(downloadsDirectory: directory),
-            sessionManager: sessionManager, queue: DownloadQueue()
+            sessionManager: sessionManager, queue: queue
         )
         manager.configure(
             serverURL: URL(string: "https://download.invalid")!, accessToken: "test-token",
@@ -94,6 +96,81 @@ final class DownloadRegressionTests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows.first?.id, download.id)
         XCTAssertEqual(rows.first?.state, .pending)
+    }
+
+    func testRelaunchOnAllowedNetworkResumesDownloadWaitingForWiFi() async throws {
+        manager.wifiOnlyEnabled = true
+        let download = try await insertDownload(state: .waitingForWiFi)
+        await queue.updateNetworkStatus(connected: true, allowsWiFiOnly: true)
+
+        await manager.requeuePendingDownloads()
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .pending)
+        let isQueued = await queue.isInQueue(download.id)
+        XCTAssertTrue(isQueued)
+    }
+
+    func testRelaunchOnCellularKeepsDownloadWaitingForWiFi() async throws {
+        manager.wifiOnlyEnabled = true
+        let download = try await insertDownload(state: .waitingForWiFi)
+        await queue.updateNetworkStatus(connected: true, allowsWiFiOnly: false)
+
+        await manager.requeuePendingDownloads()
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .waitingForWiFi)
+        let isQueued = await queue.isInQueue(download.id)
+        XCTAssertFalse(isQueued)
+    }
+
+    func testNetworkChangeResumesWaitingDownloadBeforeListIsLoaded() async throws {
+        manager.wifiOnlyEnabled = true
+        let download = try await insertDownload(state: .waitingForWiFi)
+        await queue.updateNetworkStatus(connected: true, allowsWiFiOnly: true)
+
+        await manager.handleNetworkStatusChanged(isConnected: true, allowsWiFiOnly: true)
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .pending)
+    }
+
+    func testNetworkChangeLeavesOtherServersDownloadWaiting() async throws {
+        manager.wifiOnlyEnabled = true
+        let download = makeDownload()
+        download.serverID = "other-server"
+        download.state = .waitingForWiFi
+        try await manager.store.insert(download)
+        await queue.updateNetworkStatus(connected: true, allowsWiFiOnly: true)
+
+        await manager.handleNetworkStatusChanged(isConnected: true, allowsWiFiOnly: true)
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .waitingForWiFi)
+    }
+
+    func testRepeatedDownloadAddsNoRowInAnyState() async throws {
+        let states: [DownloadState] = [.pending, .downloading, .paused, .waitingForWiFi, .completed, .failed]
+        let item = MediaItem(id: "episode", name: "Episode", type: .episode)
+
+        for state in states {
+            let download = try await insertDownload(state: state)
+
+            try? await manager.downloadItem(item, serverID: "test-server", quality: .high)
+
+            let rows = try await manager.store.fetchAllDownloads()
+            XCTAssertEqual(rows.map(\.id), [download.id], "\(state)")
+            for row in rows {
+                try await manager.store.delete(downloadID: row.id)
+            }
+        }
+    }
+
+    private func insertDownload(state: DownloadState) async throws -> Download {
+        let download = makeDownload()
+        download.state = state
+        try await manager.store.insert(download)
+        return download
     }
 
     private func makeDownload() -> Download {

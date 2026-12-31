@@ -67,14 +67,14 @@ public final class DownloadManager {
     }
 
     // Server credentials (set when authenticated)
-    private var serverURL: URL?
+    private(set) var serverURL: URL?
     private var accessToken: String?
     private var userID: String?
     private var deviceID: String?
 
     /// Key of the server the credentials belong to. Downloads recorded for
     /// other servers are left alone until that server becomes active again.
-    private var serverID: String?
+    private(set) var serverID: String?
 
     /// Downloads whose completed file is currently being moved into place.
     /// The launch-time reconcile and the session delegate can both try to
@@ -120,9 +120,11 @@ public final class DownloadManager {
 
         // Set up network status change callback
         Task { [weak self] in
-            await self?.queue.setOnNetworkStatusChanged { [weak self] isConnected, isOnWiFi in
+            await self?.queue.setOnNetworkStatusChanged { [weak self] isConnected, allowsWiFiOnly in
                 Task { @MainActor [weak self] in
-                    await self?.handleNetworkStatusChanged(isConnected: isConnected, isOnWiFi: isOnWiFi)
+                    await self?.handleNetworkStatusChanged(
+                        isConnected: isConnected, allowsWiFiOnly: allowsWiFiOnly
+                    )
                 }
             }
         }
@@ -199,7 +201,7 @@ public final class DownloadManager {
     }
 
     /// Re-enqueue pending and interrupted downloads to trigger processing
-    private func requeuePendingDownloads() async {
+    func requeuePendingDownloads() async {
         guard let downloads = try? await store.fetchAllDownloads() else { return }
 
         // Get currently active background tasks to avoid duplicates
@@ -235,6 +237,9 @@ public final class DownloadManager {
                 }
             }
         }
+
+        // The network callback may have fired before there was anything to resume.
+        await resumeWiFiWaitingDownloads()
     }
 
     /// Find a completed-but-unprocessed file for a download, if the session
@@ -277,14 +282,13 @@ public final class DownloadManager {
 
         // Check if already downloaded or downloading
         if let existing = try await store.fetchDownload(itemID: item.id, serverID: serverID) {
-            if existing.state == .paused || existing.state == .failed {
+            switch existing.state {
+            case .paused, .failed:
                 try await resumeDownload(existing.id)
                 return
-            }
-            if existing.state == .completed {
+            case .completed:
                 throw DownloadError.alreadyDownloaded
-            }
-            if existing.state == .downloading || existing.state == .pending {
+            case .pending, .downloading, .waitingForWiFi:
                 throw DownloadError.alreadyInQueue
             }
         }

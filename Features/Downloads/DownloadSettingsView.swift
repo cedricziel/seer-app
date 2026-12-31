@@ -42,7 +42,7 @@ struct DownloadSettingsView: View {
                 } header: {
                     Text("Network")
                 } footer: {
-                    Text("When enabled, downloads will only start on WiFi connections.")
+                    Text("When enabled, downloads will only start on WiFi or Ethernet connections.")
                 }
 
                 // Storage Section
