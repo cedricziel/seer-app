@@ -40,6 +40,8 @@ The macOS harness uses an injected notification center and in-memory SwiftData.
 It covers Settings grants/revocations, inactive sessions, and retirement during authorization, including suppression of permission prompts.
 Run `NotificationClientTests` and `AuthFeatureTests/RequestPollingSchedulingTests` on a disposable iOS simulator.
 These cover permanent poller retirement, in-flight fetch suppression, and cold-background rescheduling before a poller exists.
+They also cover the app-refresh task type, a poll without UI, failure and expiration reporting, and replacing the poller only when the server, Jellyseerr URL, or API key changes.
+The simulator cannot launch `BGTaskScheduler` tasks. A real background launch stays unverified unless checked on a device.
 Check navigation after What's New or PiP dismissal and after switching saved servers, using test accounts and app data.
 
 For request notification changes, run [scripts/request-tests.sh](scripts/request-tests.sh). This disposable macOS package tests the real poller, request models, and in-memory SwiftData store with controlled network responses and recorded notification output. It covers approval, decline, media completion with unchanged or completed request status, partial and 4K availability, unchanged polls, legacy cache baselines, and server scoping. It does not verify system notification delivery or app wiring; retain the native build and test checks above.

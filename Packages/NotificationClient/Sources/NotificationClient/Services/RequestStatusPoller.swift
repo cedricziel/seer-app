@@ -91,15 +91,17 @@ public actor RequestStatusPoller {
         jellyseerrService = nil
     }
 
-    /// Perform a single poll (can be called from background task)
-    public func poll() async {
+    /// Perform a single poll (can be called from background task).
+    /// Returns false when nothing could be fetched or compared.
+    @discardableResult
+    public func poll() async -> Bool {
         do {
-            guard let response = try await fetchCurrentRequests(), !isStopped else { return }
+            guard let response = try await fetchCurrentRequests(), !isStopped else { return false }
             let currentRequests = response.results
 
             // Get cached statuses for this server only; request IDs collide across servers
             let cachedStatuses = try await store.fetchAllCachedStatuses(forServerID: serverID)
-            guard !isStopped else { return }
+            guard !isStopped else { return false }
             let cachedByID = Dictionary(cachedStatuses.map { ($0.requestID, $0) }) { first, _ in first }
 
             // Detect changes
@@ -107,7 +109,7 @@ public actor RequestStatusPoller {
 
             for request in currentRequests {
                 // Each upsert suspends; a stop in the meantime must end the poll
-                guard !isStopped else { return }
+                guard !isStopped else { return false }
                 let currentStatus = request.status.rawValue
                 let title = request.media.displayTitle ?? "Unknown"
 
@@ -131,8 +133,10 @@ public actor RequestStatusPoller {
             if !changes.isEmpty, !isStopped {
                 await notify(changes, serverID)
             }
+            return true
         } catch {
             print("[RequestStatusPoller] Poll failed: \(error)")
+            return false
         }
     }
 

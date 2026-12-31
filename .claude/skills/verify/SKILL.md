@@ -51,6 +51,8 @@ The macOS harness uses an injected notification center and in-memory SwiftData.
 It covers Settings grants/revocations, inactive sessions, and retirement during authorization, including suppression of permission prompts.
 Run `NotificationClientTests` and `AuthFeatureTests/RequestPollingSchedulingTests` on a disposable iOS simulator.
 These cover permanent poller retirement, in-flight fetch suppression, and cold-background rescheduling before a poller exists.
+They also cover the app-refresh task type, a poll without UI, failure and expiration reporting, and replacing the poller only when the server, Jellyseerr URL, or API key changes.
+The simulator cannot launch `BGTaskScheduler` tasks. A real background launch stays unverified unless checked on a device.
 Check navigation after What's New or PiP dismissal and after switching saved servers, using test accounts and app data.
 
 For onboarding persistence changes, run `AuthFeatureTests/OnboardingViewModelTests` on the dedicated simulator. Verify password and Quick Connect reauthentication preserve the saved UUID, settings, and server count while refreshing credentials. Manual and Bonjour onboarding must still create a new server. Keep SwiftData in memory and use test credentials.

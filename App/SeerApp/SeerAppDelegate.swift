@@ -22,11 +22,8 @@ final class SeerAppDelegate: NSObject {
     /// Reference to the notification manager (set by SeerApp)
     var notificationManager: NotificationManager?
 
-    /// Reference to the request status poller (set by SeerApp)
-    var requestStatusPoller: RequestStatusPoller?
-
-    /// A background relaunch can reschedule before the UI creates a poller.
-    var requestPollingAllowed: () -> Bool = { false }
+    /// Owns the request status poller (set by SeerApp)
+    var requestPolling: RequestPollingCoordinator?
 
     /// Background task identifier for request status polling
     static let requestPollTaskIdentifier = "com.cedricziel.seer.requestpoll"
@@ -70,41 +67,40 @@ final class SeerAppDelegate: NSObject {
                 forTaskWithIdentifier: Self.requestPollTaskIdentifier,
                 using: .main
             ) { [weak self] task in
-                guard let processingTask = task as? BGProcessingTask else { return }
-                self?.handleRequestPollTask(processingTask)
+                self?.handleRequestPollTask(task)
             }
         }
 
-        private func handleRequestPollTask(_ task: BGProcessingTask) {
-            // Schedule the next occurrence
-            scheduleRequestPollTask()
-
-            // Create a task to poll for request status changes
-            let processingTask = Task { [weak self] in
-                guard let poller = self?.requestStatusPoller else {
-                    task.setTaskCompleted(success: true)
-                    return
-                }
-
-                await poller.poll()
-                task.setTaskCompleted(success: true)
-            }
-
+        private func handleRequestPollTask(_ task: BGTask) {
+            let run = runRequestPoll { task.setTaskCompleted(success: $0) }
             // The system calls the expiration handler on a queue of its choosing,
             // so it must stay nonisolated (see `registerBackgroundTasks`).
             task.expirationHandler = { @Sendable in
-                processingTask.cancel()
+                run.expire()
             }
+        }
+
+        /// Schedules the next refresh, then polls. A background launch has no UI,
+        /// so the poller comes from the coordinator rather than a view.
+        func runRequestPoll(
+            submit: (BGTaskRequest) throws -> Void = { try BGTaskScheduler.shared.submit($0) },
+            complete: @escaping @MainActor (Bool) -> Void
+        ) -> BackgroundRefreshRun {
+            scheduleRequestPollTask(submit: submit)
+            return BackgroundRefreshRun(
+                operation: { [requestPolling] in await requestPolling?.pollOnce() ?? false },
+                complete: complete
+            )
         }
 
         /// Schedule the request status polling background task
         func scheduleRequestPollTask(
-            submit: (BGProcessingTaskRequest) throws -> Void = { try BGTaskScheduler.shared.submit($0) }
+            submit: (BGTaskRequest) throws -> Void = { try BGTaskScheduler.shared.submit($0) }
         ) {
-            guard requestPollingAllowed() else { return }
-            let request = BGProcessingTaskRequest(identifier: Self.requestPollTaskIdentifier)
-            request.requiresNetworkConnectivity = true
-            request.requiresExternalPower = false
+            guard requestPolling?.hasConfiguration == true else { return }
+            // An app refresh task runs while the device is in use; a processing
+            // task waits until it is idle.
+            let request = BGAppRefreshTaskRequest(identifier: Self.requestPollTaskIdentifier)
             request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60) // 15 minutes
 
             do {
