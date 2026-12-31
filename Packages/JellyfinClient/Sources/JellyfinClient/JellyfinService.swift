@@ -62,7 +62,7 @@ public actor JellyfinService {
         self.serverURL = serverURL
         self.accessToken = accessToken
         self.userID = userID
-        let resolvedDeviceID = deviceID ?? Self.generateDeviceID()
+        let resolvedDeviceID = deviceID ?? KeychainManager.shared.deviceIDForNewLogin()
         self.deviceID = resolvedDeviceID
         let sourceConfiguration = sessionConfiguration ?? session?.configuration ?? .default
         let configuration = sourceConfiguration.copy() as? URLSessionConfiguration ?? sourceConfiguration
@@ -91,15 +91,6 @@ public actor JellyfinService {
             }
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid Jellyfin date")
         }
-    }
-
-    private static func generateDeviceID() -> String {
-        if let storedID = KeychainManager.shared.getString(for: .jellyfinDeviceID) {
-            return storedID
-        }
-        let newID = UUID().uuidString
-        KeychainManager.shared.save(newID, for: .jellyfinDeviceID)
-        return newID
     }
 }
 

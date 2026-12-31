@@ -24,6 +24,19 @@ public final class KeychainManager: Sendable {
 
     private init() {}
 
+    // MARK: - Device ID
+
+    /// The device ID to send when signing in.
+    ///
+    /// Jellyfin revokes a user's earlier token when the same device ID signs in
+    /// again, so devices must not share one. Earlier versions synced a single
+    /// ID to all devices; logins saved with it keep using their own stored
+    /// `jellyfinDeviceID`, and only new logins use this one.
+    public func deviceIDForNewLogin() -> String {
+        InstallationIDStore(service: serviceName, account: "jellyfin_local_device_id").installationID()
+            ?? UUID().uuidString
+    }
+
     // MARK: - Server-Specific Credentials
 
     /// Generate a keychain key for a specific server and credential type
