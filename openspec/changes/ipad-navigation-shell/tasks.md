@@ -1,3 +1,7 @@
+> Status 2026-12-31: parts of this change shipped (#152 and earlier). A task is
+> checked only where code on `main` does it; notes record differences from the
+> proposal and design.
+
 ## 1. Setup
 
 - [ ] 1.1 Audit current `NavigationStack` usages across `LibraryView`,
@@ -30,10 +34,13 @@
   `.adaptive(minimum: 140)`; `MediaGridColumns(.regular)` returns ≥
   180pt — covers Scenarios `iPhone compact width grid minimum is 140pt`
   and `iPad regular full width grid renders 5–8 columns`.
+  On main: `MediaGridColumnsTests` expects three flexible columns at compact
+  width, not `.adaptive(minimum: 140)`.
 - [ ] 2.7 Unit test: `SizeClassAdaptive` evaluates only the matching
   branch — covers Scenarios `Compact width evaluates only the compact
   branch` and `Regular width evaluates only the regular branch`. Use a
   counter-based test view that increments on body invocation.
+  On main: no `SizeClassAdaptive` test.
 - [ ] 2.8 Snapshot test: `ServerManagementBody` embedded in iPad sidebar
   destination — covers Scenario `iPad regular width sidebar exposes
   Servers entry`.
@@ -79,27 +86,36 @@
 
 ## 3. Implementation (green)
 
-- [ ] 3.1 Add `SizeClassAdaptive<Compact: View, Regular: View>` to
+- [x] 3.1 Add `SizeClassAdaptive<Compact: View, Regular: View>` to
   `Packages/SeerUI/Sources/SeerUI/SizeClassAdaptive.swift` — makes 2.7
   pass.
-- [ ] 3.2 Add `MediaGridColumns(horizontalSizeClass:)` helper to
+  On main: the helper exists. No view uses it and no test covers it.
+- [x] 3.2 Add `MediaGridColumns(horizontalSizeClass:)` helper to
   `Packages/SeerUI/Sources/SeerUI/MediaGridColumns.swift` — makes 2.6
   pass.
-- [ ] 3.3 Apply `.tabViewStyle(.sidebarAdaptable)` to `MainTabView` in
+  On main: the free function `mediaGridColumns(horizontalSizeClass:)`.
+  Compact width uses three flexible columns.
+- [x] 3.3 Apply `.tabViewStyle(.sidebarAdaptable)` to `MainTabView` in
   `App/SeerApp/ContentView.swift` — makes 2.2 pass; verify 2.1 unchanged.
+  On main: iOS only.
 - [ ] 3.4 Wrap `LibraryView`'s body in `NavigationSplitView` on regular
   width using `SizeClassAdaptive`, hoist
   `selectedItemID: MediaItem.ID?` to `@State`, render `MediaDetailView`
   in the detail column — makes 2.3 + 2.10 pass; verify 2.4 unchanged.
+  On main, not as written: `LibraryView` has a two-column
+  `NavigationSplitView` (content and `LibraryDetailColumn`) that holds the
+  selected `MediaItem`, not its ID, and does not use `SizeClassAdaptive`.
 - [ ] 3.5 Apply same `NavigationSplitView` pattern to `DiscoverView`
   and `GenreBrowseView`.
 - [ ] 3.6 Apply same pattern to `RequestsView` (request-detail in the
   detail column on iPad regular).
-- [ ] 3.7 Migrate all `LazyVGrid` call sites to
+- [x] 3.7 Migrate all `LazyVGrid` call sites to
   `MediaGridColumns(horizontalSizeClass:)`:
   `Features/Library/LibraryView.swift:263`,
   `Features/Search/SearchView.swift:251`,
   `Features/Discover/GenreBrowseView.swift:115` — makes 2.5 pass.
+  On main: the Library grid, Search, genre browse, and person grids use the
+  helper.
 - [ ] 3.8 Extract `ServerManagementBody` view from
   `Features/Servers/ServerManagementView.swift` (no presentation
   chrome); wrap in sheet on compact, embed in sidebar destination on
