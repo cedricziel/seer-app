@@ -6,10 +6,10 @@ import XCTest
 @MainActor
 final class NotificationNavigationTests: XCTestCase {
     #if !os(tvOS)
-        func testDefaultActionRoutesRequestToItsServer() throws {
+        func testDefaultActionRoutesRequestToItsServer() async throws {
             let (manager, delegate) = try makeManager()
             let server = UUID()
-            manager.handleAction(
+            await manager.handleAction(
                 UNNotificationDefaultActionIdentifier,
                 categoryID: NotificationCategory.requestStatusChanged.rawValue,
                 info: NotificationInfo(requestID: 7, serverID: server.uuidString)
@@ -17,16 +17,32 @@ final class NotificationNavigationTests: XCTestCase {
             XCTAssertEqual(delegate.navigation.pendingDestination, .request(serverID: server, requestID: 7))
         }
 
-        func testViewActionRoutesDownloadToItsServer() throws {
+        func testViewActionRoutesDownloadToItsServer() async throws {
             let (manager, delegate) = try makeManager()
             let server = UUID()
             let download = UUID()
-            manager.handleAction(
+            await manager.handleAction(
                 NotificationAction.view.rawValue,
                 categoryID: NotificationCategory.downloadCompleted.rawValue,
                 info: NotificationInfo(downloadID: download, serverID: server.uuidString)
             )
             XCTAssertEqual(delegate.navigation.pendingDestination, .download(serverID: server, downloadID: download))
+        }
+
+        /// The system may suspend the app once the response handler returns.
+        func testRetryAndCancelActionsAreAwaited() async throws {
+            let (manager, delegate) = try makeManager()
+            let download = UUID()
+            for action in [NotificationAction.retry, .cancel] {
+                await manager.handleAction(
+                    action.rawValue,
+                    categoryID: NotificationCategory.downloadFailed.rawValue,
+                    info: NotificationInfo(downloadID: download)
+                )
+            }
+
+            XCTAssertEqual(delegate.retried, [download])
+            XCTAssertEqual(delegate.cancelled, [download])
         }
 
         private func makeManager() throws -> (NotificationManager, NavigationDelegate) {
@@ -102,7 +118,17 @@ final class NotificationNavigationTests: XCTestCase {
             navigation.receive(category: category, info: info)
         }
 
-        func didTapRetryDownload(downloadID _: UUID) {}
-        func didTapCancelDownload(downloadID _: UUID) {}
+        private(set) var retried: [UUID] = []
+        private(set) var cancelled: [UUID] = []
+
+        func didTapRetryDownload(downloadID: UUID) async {
+            try? await Task.sleep(for: .milliseconds(50))
+            retried.append(downloadID)
+        }
+
+        func didTapCancelDownload(downloadID: UUID) async {
+            try? await Task.sleep(for: .milliseconds(50))
+            cancelled.append(downloadID)
+        }
     }
 #endif

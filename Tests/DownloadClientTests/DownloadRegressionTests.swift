@@ -107,7 +107,7 @@ final class DownloadRegressionTests: XCTestCase {
     }
 }
 
-private class DownloadRequestTrap: URLProtocol, @unchecked Sendable {
+class DownloadRequestTrap: URLProtocol, @unchecked Sendable {
     override class func canInit(with _: URLRequest) -> Bool {
         true
     }

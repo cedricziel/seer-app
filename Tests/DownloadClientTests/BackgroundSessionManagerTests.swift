@@ -1,5 +1,6 @@
 @testable import DownloadClient
 import Foundation
+import os
 import XCTest
 
 /// Progress event captured by mock delegate
@@ -276,5 +277,36 @@ final class BackgroundSessionManagerTests: XCTestCase {
         // The handler won't be called until urlSessionDidFinishEvents is called
         // This test just verifies we can set it without crashing
         XCTAssertFalse(handlerCalled)
+    }
+
+    func testCompletionHandlerWaitsForBegunWork() async throws {
+        let sut = try XCTUnwrap(manager)
+        let workDone = OSAllocatedUnfairLock(initialState: false)
+        let called = expectation(description: "handler after work")
+        sut.setBackgroundCompletionHandler {
+            XCTAssertTrue(workDone.withLock { $0 })
+            called.fulfill()
+        }
+        let finished = sut.beginEventWork()
+
+        sut.urlSessionDidFinishEvents(forBackgroundURLSession: sut.session)
+        try await Task.sleep(for: .milliseconds(200))
+        workDone.withLock { $0 = true }
+        finished()
+
+        await fulfillment(of: [called], timeout: 5)
+    }
+
+    func testCompletionHandlerRunsWhenWorkNeverFinishes() async throws {
+        let sut = try XCTUnwrap(manager)
+        sut.eventWorkTimeout = 0.1
+        let called = expectation(description: "handler after timeout")
+        sut.setBackgroundCompletionHandler { called.fulfill() }
+        let finished = sut.beginEventWork()
+
+        sut.urlSessionDidFinishEvents(forBackgroundURLSession: sut.session)
+
+        await fulfillment(of: [called], timeout: 5)
+        finished()
     }
 }
