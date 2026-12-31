@@ -70,16 +70,18 @@ extension AppState {
         switchServer(to: pin.previousServerID)
     }
 
+    /// CloudKit posts these events off the main thread. `@Sendable` keeps the
+    /// closures from being treated as main-actor code, which would trap there.
     func observeCloudImports() -> AnyCancellable {
         NotificationCenter.default
             .publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
-            .filter { notification in
+            .filter { @Sendable notification in
                 let key = NSPersistentCloudKitContainer.eventNotificationUserInfoKey
                 guard let event = notification.userInfo?[key] as? NSPersistentCloudKitContainer.Event
                 else { return false }
                 return event.type == .import && event.succeeded
             }
-            .map { _ in () }
+            .map { @Sendable _ in () }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
                 MainActor.assumeIsolated { self?.refreshAfterSync() }

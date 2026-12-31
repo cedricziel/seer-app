@@ -1,3 +1,4 @@
+import CoreData
 @testable import SeerCore
 import SwiftData
 import XCTest
@@ -25,6 +26,20 @@ final class AppStateActiveServerTests: XCTestCase {
         credentialedIDs = []
         container = nil
         try await super.tearDown()
+    }
+
+    /// CloudKit posts its sync events from a background queue.
+    func testSyncEventPostedOffTheMainThreadIsAccepted() async throws {
+        let device = try makeDevice()
+
+        await Task.detached {
+            NotificationCenter.default.post(
+                name: NSPersistentCloudKitContainer.eventChangedNotification,
+                object: nil
+            )
+        }.value
+
+        withExtendedLifetime(device) {}
     }
 
     func testSwitchingOnOneDeviceLeavesAnotherUnchanged() throws {
