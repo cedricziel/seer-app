@@ -1,9 +1,14 @@
+> Status 2026-12-31: parts of this change shipped. A task is checked only where
+> code on `main` does it; notes record differences from the proposal.
+
 ## 1. Setup
 
 - [ ] 1.1 Hoist `selectedTab` from `MainTabView` private state to a
   `@MainActor` observable `TabSelection` in `SeerCore`. Inject via
   `@EnvironmentObject` from `SeerApp`. Public surface: `tab: Tab` plus
   `requestSearchFocus()` / `consumeSearchFocusRequest() -> Bool`.
+  On main: `FlowmarkURLRouter.selectedTab` holds the shared selection. There
+  is no search-focus request.
 - [ ] 1.2 Create `App/SeerApp/SeerCommands.swift` for the menu-bar
   `Commands` builder — initially empty, fills in across implementation.
 
@@ -43,17 +48,22 @@
 
 ## 3. Implementation (green)
 
-- [ ] 3.1 Implement `TabSelection` observable in `SeerCore`; thread via
+- [x] 3.1 Implement `TabSelection` observable in `SeerCore`; thread via
   `@EnvironmentObject` in `SeerApp`. Update `MainTabView` to bind
   `$selection.tab` — makes 2.1 + 2.2 pass.
+  On main: done with `FlowmarkURLRouter` instead of a new `TabSelection`.
 - [ ] 3.2 Implement `SeerCommands` builder in
   `App/SeerApp/SeerCommands.swift`:
   `CommandGroup(.replacing: .sidebar)` with five tab buttons each with
   `keyboardShortcut("1"..."5")` wired to `TabSelection`.
+  On main: no `Commands` builder. Zero-sized buttons in `MainTabView` bind
+  ⌘1–⌘5, but ⌘4 selects Requests and ⌘5 selects Downloads, the reverse of the
+  proposal and of the tab bar order.
 - [ ] 3.3 Add `@FocusState searchFieldFocused` in `SearchView`, bind
   via `searchFocused(_:)`; expose ⌘F via `CommandGroup` that calls
   `tabSelection.requestSearchFocus()`. Active surface observes and
   flips focus — makes 2.3 + 2.4 pass.
+  On main: ⌘F switches to the Search tab. It does not focus the field.
 - [ ] 3.4 Add player shortcuts in `VideoPlayerView`: hidden buttons
   with `keyboardShortcut(.space, modifiers: [])`, `.leftArrow`,
   `.rightArrow`, `.escape` driving `togglePlayPause` /
@@ -61,6 +71,7 @@
 - [ ] 3.5 Apply `hoverEffect(.lift)` in `MediaCard`, `SearchResultCard`,
   `PosterImage`, `ServerSwitcherButton`, primary toolbar items. Wrap
   with `#if !os(tvOS)` — makes 2.7 + 2.8 pass.
+  On main: `hoverEffect(.lift)` is on `MediaCard` only, on iOS.
 - [ ] 3.6 Add `@FocusState focusedItemID: MediaItem.ID?` in Library /
   Search / Discover, apply `focusable()` to each grid tile, handle
   arrow-key advance via `onKeyPress` of `.upArrow` / `.downArrow` /
