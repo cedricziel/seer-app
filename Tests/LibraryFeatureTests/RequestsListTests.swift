@@ -98,15 +98,30 @@ final class RequestsListTests: XCTestCase {
         }
         await model.loadRequests()
         await fulfillment(of: [oldLookup], timeout: 10)
+        await model.silentRefresh()
+        let queuedLookup = model.detailsTask
+        await model.silentRefresh()
 
         let newLookup = expectation(description: "New server lookup started")
-        api.beforeDetails = { newLookup.fulfill() }
+        var releaseNewLookup: CheckedContinuation<Void, Never>?
+        var newLookups = 0
+        api.beforeDetails = {
+            newLookups += 1
+            guard newLookups == 1 else { return }
+            await withCheckedContinuation {
+                releaseNewLookup = $0
+                newLookup.fulfill()
+            }
+        }
         serverID = UUID()
         await model.handleActiveServerChange()
         model.stopAutoRefresh()
 
         await fulfillment(of: [newLookup], timeout: 10)
         releaseOldLookup?.resume()
+        await queuedLookup?.value
+        XCTAssertEqual(newLookups, 1, "A lookup queued for the old server ran on the new one")
+        releaseNewLookup?.resume()
         await model.detailsTask?.value
         XCTAssertEqual(model.requests.map { model.displayTitle(for: $0) }, ["Movie 1"])
     }

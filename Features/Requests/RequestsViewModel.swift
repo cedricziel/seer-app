@@ -276,8 +276,9 @@ public final class RequestsViewModel: ObservableObject {
 
     private func fetchNewMediaDetails() {
         // One lookup at a time, so overlapping updates don't fetch the same title twice.
-        detailsTask = Task { [previous = detailsTask] in
+        detailsTask = Task { [previous = detailsTask, identity = requestIdentity] in
             await previous?.value
+            guard requestIdentity == identity else { return }
             await fetchMediaDetails()
         }
     }
