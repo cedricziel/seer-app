@@ -18,30 +18,40 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
     public let modifiedBy: User?
     public let seasons: [SeasonRequest]?
 
+    /// Raw values follow Seerr's `MediaRequestStatus`.
     public enum RequestStatus: Int, Codable, Sendable {
+        /// A status this client does not know; one must not fail a whole list.
+        case unknown = 0
         case pending = 1
         case approved = 2
         case declined = 3
-        case available = 4
-        case processing = 5
+        case failed = 4
+        case completed = 5
+
+        public init(from decoder: Decoder) throws {
+            let rawValue = try decoder.singleValueContainer().decode(Int.self)
+            self = Self(rawValue: rawValue) ?? .unknown
+        }
 
         public var displayName: String {
             switch self {
+            case .unknown: "Unknown"
             case .pending: "Pending"
             case .approved: "Approved"
             case .declined: "Declined"
-            case .available: "Available"
-            case .processing: "Processing"
+            case .failed: "Failed"
+            case .completed: "Completed"
             }
         }
 
         public var iconName: String {
             switch self {
+            case .unknown: "questionmark.circle"
             case .pending: "clock"
             case .approved: "checkmark.circle"
             case .declined: "xmark.circle"
-            case .available: "checkmark.seal.fill"
-            case .processing: "arrow.triangle.2.circlepath"
+            case .failed: "exclamationmark.triangle"
+            case .completed: "checkmark.seal.fill"
             }
         }
     }

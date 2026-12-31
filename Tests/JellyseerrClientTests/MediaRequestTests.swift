@@ -19,23 +19,27 @@ final class MediaRequestTests: XCTestCase {
         XCTAssertEqual(MediaRequest.RequestStatus.declined.iconName, "xmark.circle")
     }
 
-    func testRequestStatus_available_hasCorrectDisplayAndIcon() {
-        XCTAssertEqual(MediaRequest.RequestStatus.available.displayName, "Available")
-        XCTAssertEqual(MediaRequest.RequestStatus.available.iconName, "checkmark.seal.fill")
+    func testRequestStatus_failed_hasCorrectDisplayAndIcon() {
+        XCTAssertEqual(MediaRequest.RequestStatus.failed.displayName, "Failed")
+        XCTAssertEqual(MediaRequest.RequestStatus.failed.iconName, "exclamationmark.triangle")
     }
 
-    func testRequestStatus_processing_hasCorrectDisplayAndIcon() {
-        XCTAssertEqual(MediaRequest.RequestStatus.processing.displayName, "Processing")
-        XCTAssertEqual(MediaRequest.RequestStatus.processing.iconName, "arrow.triangle.2.circlepath")
+    func testRequestStatus_completed_hasCorrectDisplayAndIcon() {
+        XCTAssertEqual(MediaRequest.RequestStatus.completed.displayName, "Completed")
+        XCTAssertEqual(MediaRequest.RequestStatus.completed.iconName, "checkmark.seal.fill")
     }
 
-    func testRequestStatus_rawValueRoundTrip() {
+    func testRequestStatus_rawValuesMatchSeerr() {
         XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 1), .pending)
         XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 2), .approved)
         XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 3), .declined)
-        XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 4), .available)
-        XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 5), .processing)
-        XCTAssertNil(MediaRequest.RequestStatus(rawValue: 99))
+        XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 4), .failed)
+        XCTAssertEqual(MediaRequest.RequestStatus(rawValue: 5), .completed)
+    }
+
+    func testRequestStatus_unrecognisedValueDoesNotFailTheList() throws {
+        let decoded = try JSONDecoder().decode([MediaRequest.RequestStatus].self, from: Data("[2,99]".utf8))
+        XCTAssertEqual(decoded, [.approved, .unknown])
     }
 
     // MARK: - MediaAvailabilityStatus

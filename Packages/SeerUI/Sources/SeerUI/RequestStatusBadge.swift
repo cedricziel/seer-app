@@ -9,6 +9,9 @@ public struct RequestStatusBadge: View {
         case declined
         case processing
         case notRequested
+        case failed
+        case completed
+        case unknown
 
         public var label: String {
             switch self {
@@ -18,6 +21,9 @@ public struct RequestStatusBadge: View {
             case .declined: "Declined"
             case .processing: "Processing"
             case .notRequested: "Not Requested"
+            case .failed: "Failed"
+            case .completed: "Completed"
+            case .unknown: "Unknown"
             }
         }
 
@@ -29,6 +35,9 @@ public struct RequestStatusBadge: View {
             case .declined: "xmark.circle"
             case .processing: "arrow.triangle.2.circlepath"
             case .notRequested: "plus.circle"
+            case .failed: "exclamationmark.triangle"
+            case .completed: "checkmark.seal.fill"
+            case .unknown: "questionmark.circle"
             }
         }
 
@@ -39,7 +48,9 @@ public struct RequestStatusBadge: View {
             case .approved: .blue
             case .declined: .red
             case .processing: .purple
-            case .notRequested: .secondary
+            case .notRequested, .unknown: .secondary
+            case .failed: .red
+            case .completed: .green
             }
         }
     }
