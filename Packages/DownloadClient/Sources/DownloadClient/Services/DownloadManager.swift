@@ -81,6 +81,10 @@ public final class DownloadManager {
     /// finalize the same download; the second caller must bail out.
     var finalizingDownloadIDs: Set<UUID> = []
 
+    /// Tasks that left the session before their completion event arrived. Their
+    /// rows were restarted, so the event can no longer find them in the store.
+    var tasksAwaitingCompletion: [Int: UUID] = [:]
+
     /// `UserDefaults` key the download settings screen writes the WiFi-only toggle to
     public static let wifiOnlyUserDefaultsKey = "wifiOnlyDownloads"
 
@@ -230,10 +234,17 @@ public final class DownloadManager {
                     // (background relaunch, crash). Finish it instead of
                     // throwing the bytes away and starting over.
                     await finalizeDownload(downloadID: download.id, tempFileURL: pendingFile)
-                } else {
-                    // Task not running, reset to pending and re-enqueue
-                    try? await store.updateState(downloadID: download.id, state: .pending)
-                    await queue.enqueue(download.id)
+                } else if !finalizingDownloadIDs.contains(download.id) {
+                    // Task not running, but its completion event may still be on the way
+                    if let taskID = download.taskIdentifier {
+                        tasksAwaitingCompletion[taskID] = download.id
+                    }
+                    let wasReset = try? await store.resetInterruptedDownload(
+                        downloadID: download.id, taskIdentifier: download.taskIdentifier
+                    )
+                    if wasReset == true {
+                        await queue.enqueue(download.id)
+                    }
                 }
             }
         }

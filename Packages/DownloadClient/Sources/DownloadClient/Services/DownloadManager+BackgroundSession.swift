@@ -76,7 +76,9 @@ extension DownloadManager: BackgroundSessionDelegate {
         Task { @MainActor [weak self] in
             defer { finished() }
             guard let self else { return }
-            guard let downloadID = await resolveDownloadID(forTask: taskIdentifier) else {
+            let storedID = await resolveDownloadID(forTask: taskIdentifier)
+            let restartedID = tasksAwaitingCompletion.removeValue(forKey: taskIdentifier)
+            guard let downloadID = storedID ?? restartedID else {
                 // Nothing in the store refers to this task; the file is orphaned.
                 try? FileManager.default.removeItem(at: tempFileURL)
                 return
@@ -108,6 +110,8 @@ extension DownloadManager: BackgroundSessionDelegate {
         clearProgressCoalescer(for: downloadID)
         finalizingDownloadIDs.insert(downloadID)
         defer { finalizingDownloadIDs.remove(downloadID) }
+        // A transfer being restarted for this row must not be installed anymore
+        startClaims.invalidate(downloadID)
         // Reconciliation gets here without a session event of its own.
         let finished = sessionManager.beginEventWork()
         defer { finished() }
@@ -140,10 +144,12 @@ extension DownloadManager: BackgroundSessionDelegate {
 
             // Update download record
             try await store.updateFilePath(downloadID: downloadID, relativePath: relativePath)
+            let supersededTask = try await store.fetchDownload(id: downloadID)?.taskIdentifier
             try await store.updateState(downloadID: downloadID, state: .completed)
+            await cancelSupersededTransfer(supersededTask)
 
             // Release the slot first: announcing can wait on a permission prompt
-            await queue.markCompleted(downloadID)
+            await queue.dequeue(downloadID)
             await refresh()
 
             await notificationDelegate?.downloadDidComplete(
@@ -156,13 +162,15 @@ extension DownloadManager: BackgroundSessionDelegate {
             // Clean up intermediate file on failure
             try? FileManager.default.removeItem(at: tempFileURL)
 
+            let supersededTask = try? await store.fetchDownload(id: downloadID)?.taskIdentifier
             try? await store.updateState(
                 downloadID: downloadID,
                 state: .failed,
                 errorMessage: error.localizedDescription
             )
+            await cancelSupersededTransfer(supersededTask)
 
-            await queue.markCompleted(downloadID)
+            await queue.dequeue(downloadID)
             await refresh()
 
             await notificationDelegate?.downloadDidFail(
@@ -172,6 +180,14 @@ extension DownloadManager: BackgroundSessionDelegate {
                 serverID: download.serverID
             )
         }
+    }
+
+    /// Cancels the transfer a finished row still pointed at, so it cannot
+    /// overwrite the result. A no-op when that is the task that just finished.
+    private func cancelSupersededTransfer(_ taskIdentifier: Int?) async {
+        guard let taskIdentifier else { return }
+        sessionManager.unregisterTask(taskIdentifier)
+        _ = await sessionManager.cancelDownload(taskIdentifier: taskIdentifier, saveResumeData: false)
     }
 
     public nonisolated func downloadDidFail(taskIdentifier: Int, error: Error, resumeData: Data?) {
