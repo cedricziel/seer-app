@@ -217,15 +217,32 @@ public struct RequestsResponse: Codable, Sendable {
     }
 }
 
+/// Which seasons of a show to request
+public enum RequestedSeasons: Encodable, Sendable, Equatable {
+    /// The server picks every season with episodes that is not requested yet, leaving out specials
+    case all
+    case numbers([Int])
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .all: try container.encode("all")
+        case let .numbers(numbers): try container.encode(numbers)
+        }
+    }
+}
+
 /// Request body for creating a new request
-public struct CreateRequestBody: Codable, Sendable {
+public struct CreateRequestBody: Encodable, Sendable {
     public let mediaType: String
     public let mediaId: Int
     public let tvdbId: Int?
-    public let seasons: [Int]?
+    public let seasons: RequestedSeasons?
     public let is4k: Bool
 
-    public init(mediaType: String, mediaId: Int, tvdbId: Int? = nil, seasons: [Int]? = nil, is4k: Bool = false) {
+    public init(
+        mediaType: String, mediaId: Int, tvdbId: Int? = nil, seasons: RequestedSeasons? = nil, is4k: Bool = false
+    ) {
         self.mediaType = mediaType
         self.mediaId = mediaId
         self.tvdbId = tvdbId

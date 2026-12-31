@@ -54,10 +54,7 @@ enum IntentSeams {
                 throw IntentError.notFound(submission.title)
             }
 
-            let request = try await service.createRequest(
-                mediaType: match.mediaType,
-                mediaId: match.id
-            )
+            let request = try await service.requestEverything(match)
 
             // Status 2 = approved (auto-approval enabled or admin),
             // anything else (typically 1 = pending) lands in queue.

@@ -182,14 +182,19 @@ public actor JellyseerrService {
         }
     }
 
-    /// Create a new media request
+    /// Create a new media request. A show needs `seasons`.
     public func createRequest(
         mediaType: SearchResult.MediaType,
         mediaId: Int,
         tvdbId: Int? = nil,
-        seasons: [Int]? = nil,
+        seasons: RequestedSeasons? = nil,
         is4k: Bool = false
     ) async throws -> MediaRequest {
+        // Seerr answers a show request without seasons with a server error.
+        if mediaType == .tvShow, seasons == nil || seasons == .numbers([]) {
+            throw JellyseerrError.requestFailed("Choose at least one season to request")
+        }
+
         let url = serverURL.appendingPathComponent("api/v1/request")
         var request = try authenticatedRequest(url: url)
         request.httpMethod = "POST"
@@ -208,6 +213,11 @@ public actor JellyseerrService {
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw JellyseerrError.networkError(URLError(.badServerResponse))
+        }
+
+        // Seerr sends 202 and no request when every chosen season is already covered.
+        if httpResponse.statusCode == 202 {
+            throw JellyseerrError.requestFailed("No seasons are left to request")
         }
 
         if httpResponse.statusCode == 409 {
