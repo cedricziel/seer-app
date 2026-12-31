@@ -44,8 +44,9 @@ public struct SeerFocusFilter: SetFocusFilterIntent {
             logger.info("Focus filter triggered before app state was registered")
             return .result()
         }
+        // The system runs the filter without parameters when the Focus ends.
         guard let server else {
-            logger.info("Focus filter triggered without a configured server")
+            appState.restoreServerAfterFocus()
             return .result()
         }
 
@@ -56,41 +57,7 @@ public struct SeerFocusFilter: SetFocusFilterIntent {
             return .result()
         }
 
-        // Push the previous active server onto the stack and switch.
-        FocusServerStack.shared.push(appState.activeServerID)
-        appState.switchServer(to: server.id)
+        appState.pinServerForFocus(server.id)
         return .result()
-    }
-}
-
-/// Stack of previously-active server ids. When a Focus mode using
-/// `SeerFocusFilter` deactivates, the system removes the filter
-/// configuration; we restore by popping the stack.
-///
-/// Lives outside the filter struct because filter types are
-/// constructed fresh per perform() — they can't carry state.
-@MainActor
-public final class FocusServerStack {
-    public static let shared = FocusServerStack()
-
-    private var stack: [UUID?] = []
-
-    private init() {}
-
-    public func push(_ serverID: UUID?) {
-        stack.append(serverID)
-    }
-
-    public func pop() -> UUID? {
-        guard !stack.isEmpty else { return nil }
-        return stack.removeLast() ?? nil
-    }
-
-    public var depth: Int {
-        stack.count
-    }
-
-    public func reset() {
-        stack.removeAll()
     }
 }

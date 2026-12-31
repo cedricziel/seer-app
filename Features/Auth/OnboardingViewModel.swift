@@ -77,6 +77,7 @@ final class OnboardingViewModel: ObservableObject {
     private var selectionTask: Task<Void, Never>?
     private var quickConnectSession: QuickConnectSession?
     private var quickConnectStateObservation: AnyCancellable?
+    private var discoveryObservation: AnyCancellable?
 
     // MARK: - Init
 
@@ -99,6 +100,11 @@ final class OnboardingViewModel: ObservableObject {
         self.passwordAuthenticator = passwordAuthenticator
             ?? Self.defaultPasswordAuthenticator
         resolver = WelcomeStateResolver()
+        // `welcomeSuggestions` reads the discovery object, which SwiftUI does
+        // not observe through this view model.
+        discoveryObservation = self.bonjour.objectWillChange.sink { [weak self] in
+            self?.objectWillChange.send()
+        }
     }
 
     @MainActor

@@ -116,7 +116,7 @@ public struct RequestMediaIntent: AppIntent {
         guard let active = appState.activeServer else {
             throw IntentError.needsConfiguration
         }
-        return ServerEntity(id: active.id, name: active.name, isActive: active.isActive)
+        return ServerEntity(id: active.id, name: active.name, isActive: true)
     }
 
     @MainActor
