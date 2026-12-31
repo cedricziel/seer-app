@@ -28,7 +28,7 @@ cp -p "$repo_root/Features/Auth/OnboardingViewModel.swift" \
     "$repo_root/App/SeerApp/Onboarding/OnboardingManager.swift" "$verify_dir/Sources/SeerApp/"
 cp -p "$repo_root/Tests/AuthFeatureTests/OnboardingViewModelTests.swift" \
     "$repo_root/Tests/AuthFeatureTests/OnboardingServerSelectionTests.swift" \
-    "$repo_root"/Tests/SeerCoreTests/AppState*Tests.swift "$verify_dir/Tests/AccountTests/"
+    "$repo_root"/Tests/AuthFeatureTests/AppState*Tests.swift "$verify_dir/Tests/AccountTests/"
 cat > "$verify_dir/Package.swift" <<'SWIFT'
 // swift-tools-version: 6.2
 import PackageDescription
