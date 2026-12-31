@@ -18,6 +18,7 @@ public enum StreamURLBuilder {
     /// Build a stream info from playback info response
     public static func buildStreamInfo(
         from response: PlaybackInfoResponse,
+        itemId: String,
         serverURL: URL,
         accessToken: String,
         deviceID: String
@@ -28,6 +29,7 @@ public enum StreamURLBuilder {
 
         return buildStreamInfo(
             from: mediaSource,
+            itemId: itemId,
             playSessionId: response.playSessionId,
             serverURL: serverURL,
             accessToken: accessToken,
@@ -37,8 +39,9 @@ public enum StreamURLBuilder {
 
     /// Build stream info from a specific media source with smart playback selection
     /// Uses DirectPlay for iOS-compatible formats, HLS transcoding for incompatible formats
-    public static func buildStreamInfo(
+    public static func buildStreamInfo( // swiftlint:disable:this function_parameter_count
         from mediaSource: MediaSource,
+        itemId: String,
         playSessionId: String?,
         serverURL: URL,
         accessToken: String,
@@ -55,6 +58,7 @@ public enum StreamURLBuilder {
         // Determine stream type and URL based on compatibility
         guard let (streamURL, streamType) = determinePlaybackMethod(
             mediaSource: mediaSource,
+            itemId: itemId,
             serverURL: serverURL,
             isCompatible: isCompatible,
             accessToken: accessToken,
@@ -86,15 +90,17 @@ public enum StreamURLBuilder {
 
     /// Determine the best playback method based on format compatibility
     /// Returns nil if no suitable playback method is available
-    private static func determinePlaybackMethod(
+    private static func determinePlaybackMethod( // swiftlint:disable:this function_parameter_count
         mediaSource: MediaSource,
+        itemId: String,
         serverURL: URL,
         isCompatible: Bool,
         accessToken: String,
         deviceID: String
     ) -> (URL, StreamInfo.StreamType)? {
         if isCompatible, mediaSource.supportsDirectPlay == true {
-            return (buildDirectPlayURL(mediaSourceId: mediaSource.id, serverURL: serverURL), .directPlay)
+            let url = buildDirectPlayURL(itemId: itemId, mediaSourceId: mediaSource.id, serverURL: serverURL)
+            return (url, .directPlay)
         }
 
         if isCompatible, let directUrl = mediaSource.directStreamUrl, mediaSource.supportsDirectStream == true {
@@ -173,15 +179,23 @@ public enum StreamURLBuilder {
         return iOSCompatibleAudioCodecs.contains(codec)
     }
 
-    /// Build a direct play URL for a media source
+    /// Build a direct play URL for a media source.
+    ///
+    /// Without `static=true` Jellyfin remuxes through ffmpeg and serves a
+    /// stream without byte ranges, which AVPlayer cannot seek.
     public static func buildDirectPlayURL(
+        itemId: String,
         mediaSourceId: String,
         serverURL: URL
     ) -> URL {
         serverURL
             .appendingPathComponent("Videos")
-            .appendingPathComponent(mediaSourceId)
+            .appendingPathComponent(itemId)
             .appendingPathComponent("stream")
+            .appending(queryItems: [
+                URLQueryItem(name: "static", value: "true"),
+                URLQueryItem(name: "mediaSourceId", value: mediaSourceId)
+            ])
     }
 
     /// Codec and container choices for a forced transcode.

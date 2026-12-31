@@ -89,6 +89,7 @@ public actor PlaybackService {
 
         guard let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: playbackInfo,
+            itemId: itemId,
             serverURL: serverURL,
             accessToken: accessToken,
             deviceID: deviceID
