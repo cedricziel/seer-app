@@ -127,8 +127,9 @@ public actor JellyseerrService {
         var components = try serverURL
             .appendingPathComponent("api/v1/search")
             .urlComponents()
-        components.queryItems = [
-            URLQueryItem(name: "query", value: query),
+        // Seerr rejects reserved characters that `queryItems` leaves unescaped.
+        components.percentEncodedQueryItems = [
+            URLQueryItem(name: "query", value: query.addingPercentEncoding(withAllowedCharacters: .unreserved)),
             URLQueryItem(name: "page", value: String(page))
         ]
 
@@ -513,10 +514,12 @@ public actor JellyseerrService {
 
     private func convertTrendingResults(_ raw: RawDiscoverResponse) -> DiscoverResponse {
         let results = raw.results.compactMap { item -> SearchResult? in
-            guard let mediaType = item.mediaType else { return nil }
+            guard let mediaType = item.mediaType.flatMap(SearchResult.MediaType.init(rawValue:)),
+                  mediaType != .person
+            else { return nil }
             return SearchResult(
                 id: item.id,
-                mediaType: mediaType == "movie" ? .movie : .tvShow,
+                mediaType: mediaType,
                 title: item.title,
                 name: item.name,
                 originalTitle: item.originalTitle,
@@ -651,6 +654,13 @@ public actor JellyseerrService {
     public func getAPIKey() -> String? {
         apiKey
     }
+}
+
+private extension CharacterSet {
+    /// RFC 3986 unreserved characters. `.alphanumerics` would also allow non-ASCII letters.
+    static let unreserved = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
 }
 
 // MARK: - Additional Models

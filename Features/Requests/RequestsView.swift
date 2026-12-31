@@ -413,7 +413,7 @@ struct RequestRowView: View {
         case .processing: .blue
         case .partiallyAvailable: .yellow
         case .available: .green
-        case .deleted: .red
+        case .blocklisted, .deleted: .red
         }
     }
 

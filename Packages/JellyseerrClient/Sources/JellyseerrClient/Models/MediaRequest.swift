@@ -92,7 +92,17 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
         case processing = 3
         case partiallyAvailable = 4
         case available = 5
-        case deleted = 6
+        case blocklisted = 6
+        case deleted = 7
+
+        /// Jellyseerr and Seerr send 6 for blocklisted and 7 for deleted. Overseerr sends 6 for deleted.
+        init(serverValue: Int, isOverseerr: Bool) {
+            if isOverseerr, serverValue == 6 {
+                self = .deleted
+            } else {
+                self = Self(rawValue: serverValue) ?? .unknown
+            }
+        }
 
         public var displayName: String {
             switch self {
@@ -101,6 +111,7 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
             case .processing: "Downloading"
             case .partiallyAvailable: "Partially Available"
             case .available: "Available"
+            case .blocklisted: "Blocklisted"
             case .deleted: "Deleted"
             }
         }
@@ -112,6 +123,7 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
             case .processing: "arrow.down.circle"
             case .partiallyAvailable: "circle.lefthalf.filled"
             case .available: "checkmark.circle.fill"
+            case .blocklisted: "nosign"
             case .deleted: "trash"
             }
         }
@@ -154,6 +166,42 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
         }
         return createdAt
     }
+}
+
+public extension MediaRequest.MediaDetails {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let isOverseerr = try decoder.isOverseerrMedia
+        func status(_ key: CodingKeys) throws -> Int? {
+            try container.decodeIfPresent(Int.self, forKey: key)
+                .map { MediaRequest.MediaAvailabilityStatus(serverValue: $0, isOverseerr: isOverseerr).rawValue }
+        }
+        id = try container.decode(Int.self, forKey: .id)
+        tmdbId = try container.decodeIfPresent(Int.self, forKey: .tmdbId)
+        tvdbId = try container.decodeIfPresent(Int.self, forKey: .tvdbId)
+        self.status = try status(.status)
+        status4k = try status(.status4k)
+        mediaType = try container.decodeIfPresent(String.self, forKey: .mediaType)
+        externalServiceId = try container.decodeIfPresent(Int.self, forKey: .externalServiceId)
+        externalServiceSlug = try container.decodeIfPresent(String.self, forKey: .externalServiceSlug)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        originalTitle = try container.decodeIfPresent(String.self, forKey: .originalTitle)
+        posterPath = try container.decodeIfPresent(String.self, forKey: .posterPath)
+    }
+}
+
+extension Decoder {
+    /// Jellyseerr and Seerr send `jellyfinMediaId`, even when null, with every media entry. Overseerr never does.
+    var isOverseerrMedia: Bool {
+        get throws {
+            try !container(keyedBy: MediaServerKeys.self).contains(.jellyfinMediaId)
+        }
+    }
+}
+
+private enum MediaServerKeys: CodingKey {
+    case jellyfinMediaId
 }
 
 /// Response wrapper for requests endpoint
