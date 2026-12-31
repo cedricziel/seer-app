@@ -71,6 +71,10 @@ final class OnboardingViewModel: ObservableObject {
     private let passwordAuthenticator: PasswordAuthenticator
 
     private(set) var selectedServer: SelectedServer?
+    /// Changes whenever the user picks a server or leaves the current one, so
+    /// responses for an earlier choice can be discarded.
+    private var selectionID = UUID()
+    private var selectionTask: Task<Void, Never>?
     private var quickConnectSession: QuickConnectSession?
     private var quickConnectStateObservation: AnyCancellable?
 
@@ -121,7 +125,25 @@ final class OnboardingViewModel: ObservableObject {
 
     func stop() {
         bonjour.stop()
+        beginSelection()
+    }
+
+    /// Abandons work for the previous choice and returns the new choice's ID.
+    @discardableResult
+    private func beginSelection() -> UUID {
+        selectionTask?.cancel()
+        selectionTask = nil
         clearQuickConnect()
+        isValidatingManualURL = false
+        isAuthenticating = false
+        selectionID = UUID()
+        return selectionID
+    }
+
+    private func select(_ server: SelectedServer) {
+        let selection = beginSelection()
+        selectedServer = server
+        selectionTask = Task { await advanceToAuth(selection: selection) }
     }
 
     // MARK: - Welcome
@@ -162,30 +184,29 @@ final class OnboardingViewModel: ObservableObject {
             let bonjourID = String(viewSuggestion.id.dropFirst("bonjour-".count))
             guard let discovered = bonjour.discoveredServers.first(where: { $0.id == bonjourID })
             else { return }
-            selectedServer = SelectedServer(
+            TelemetryService.shared.recordOnboardingPathSelected(.bonjour)
+            select(SelectedServer(
                 displayName: discovered.name,
                 url: discovered.url,
                 discoveredViaBonjour: true
-            )
-            TelemetryService.shared.recordOnboardingPathSelected(.bonjour)
-            Task { await advanceToAuth() }
+            ))
         } else if viewSuggestion.id.hasPrefix("synced-") {
             let uuidString = String(viewSuggestion.id.dropFirst("synced-".count))
             guard let uuid = UUID(uuidString: uuidString),
                   let config = appState.servers.first(where: { $0.id == uuid })
             else { return }
-            selectedServer = SelectedServer(
+            TelemetryService.shared.recordOnboardingPathSelected(.icloud)
+            select(SelectedServer(
                 displayName: config.name,
                 url: config.jellyfinURL,
                 discoveredViaBonjour: false,
                 configurationID: config.id
-            )
-            TelemetryService.shared.recordOnboardingPathSelected(.icloud)
-            Task { await advanceToAuth() }
+            ))
         }
     }
 
     func tapManualEntry() {
+        beginSelection()
         phase = .manualEntry
         manualURLError = nil
         TelemetryService.shared.recordOnboardingPathSelected(.manual)
@@ -205,21 +226,29 @@ final class OnboardingViewModel: ObservableObject {
             return
         }
 
+        let selection = beginSelection()
         isValidatingManualURL = true
         manualURLError = nil
-        defer { isValidatingManualURL = false }
+        defer {
+            if selection == selectionID {
+                isValidatingManualURL = false
+            }
+        }
 
         do {
             let info = try await serverInfoFetcher.fetch(from: parsed)
+            guard selection == selectionID else { return }
             selectedServer = SelectedServer(
                 displayName: info.serverName ?? parsed.host ?? "Server",
                 url: parsed,
                 discoveredViaBonjour: false
             )
-            await advanceToAuth()
+            await advanceToAuth(selection: selection)
         } catch let error as ServerInfoFetcher.ServerInfoError {
+            guard selection == selectionID else { return }
             manualURLError = error.errorDescription
         } catch {
+            guard selection == selectionID else { return }
             manualURLError = error.localizedDescription
         }
     }
@@ -229,10 +258,11 @@ final class OnboardingViewModel: ObservableObject {
     /// Probes Quick Connect availability and routes to the appropriate auth
     /// phase. If the server has Quick Connect enabled, initiates the session
     /// and goes to `.quickConnect`. Otherwise falls back to `.password`.
-    private func advanceToAuth() async {
-        guard let selected = selectedServer else { return }
+    private func advanceToAuth(selection: UUID) async {
+        guard selection == selectionID, let selected = selectedServer else { return }
         let transport = quickConnectTransportFactory(selected.url)
         let isEnabled = await (try? transport.isEnabled(serverURL: selected.url)) ?? false
+        guard selection == selectionID else { return }
         if isEnabled {
             await beginQuickConnect(server: selected, transport: transport)
         } else {
@@ -281,12 +311,12 @@ final class OnboardingViewModel: ObservableObject {
     }
 
     func cancelQuickConnect() {
-        clearQuickConnect()
+        beginSelection()
         phase = .welcome
     }
 
     func backToWelcome() {
-        clearQuickConnect()
+        beginSelection()
         phase = .welcome
         manualURLError = nil
         passwordError = nil
@@ -301,9 +331,14 @@ final class OnboardingViewModel: ObservableObject {
             return
         }
 
+        let selection = selectionID
         isAuthenticating = true
         passwordError = nil
-        defer { isAuthenticating = false }
+        defer {
+            if selection == selectionID {
+                isAuthenticating = false
+            }
+        }
 
         do {
             let result = try await passwordAuthenticator(
@@ -311,6 +346,7 @@ final class OnboardingViewModel: ObservableObject {
                 passwordUsername,
                 passwordPassword
             )
+            guard selection == selectionID else { return }
             TelemetryService.shared.recordOnboardingAuthMethod(.password)
             await persistAndComplete(
                 accessToken: result.response.accessToken,
@@ -319,6 +355,7 @@ final class OnboardingViewModel: ObservableObject {
                 selected: selected
             )
         } catch let error as JellyfinService.JellyfinError {
+            guard selection == selectionID else { return }
             switch error {
             case .invalidCredentials:
                 passwordError = "Invalid username or password."
@@ -326,6 +363,7 @@ final class OnboardingViewModel: ObservableObject {
                 passwordError = error.errorDescription
             }
         } catch {
+            guard selection == selectionID else { return }
             passwordError = error.localizedDescription
         }
     }

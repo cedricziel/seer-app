@@ -1,0 +1,197 @@
+import JellyfinClient
+@testable import SeerApp
+import SeerCore
+import SeerUI
+import SwiftData
+import XCTest
+
+@MainActor
+final class OnboardingServerSelectionTests: XCTestCase {
+    private var appState: AppState!
+    private var modelContainer: ModelContainer!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        modelContainer = try ModelContainer(
+            for: ServerConfiguration.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+        appState = AppState()
+        appState.setModelContext(ModelContext(modelContainer))
+    }
+
+    override func tearDown() async throws {
+        appState = nil
+        modelContainer = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Choosing another server while a check is running
+
+    func testLatePasswordCheckDoesNotReplaceNewerServer() async throws {
+        try await assertLateCheckIsIgnored(slowServerHasQuickConnect: false)
+    }
+
+    func testLateQuickConnectCheckDoesNotReplaceNewerServer() async throws {
+        try await assertLateCheckIsIgnored(slowServerHasQuickConnect: true)
+    }
+
+    private func assertLateCheckIsIgnored(slowServerHasQuickConnect: Bool) async throws {
+        try addServer(named: "Slow", url: "https://slow.invalid")
+        try addServer(named: "Fast", url: "https://fast.invalid")
+        let slow = SuspendedAvailabilityTransport()
+        let model = makeModel(
+            quickConnectTransportFactory: { url -> any QuickConnectTransport in
+                if url.host == "slow.invalid" {
+                    return slow
+                }
+                return UnavailableQuickConnectTransport()
+            }
+        )
+        defer { model.stop() }
+
+        try model.selectSuggestion(suggestion(named: "Slow", in: model))
+        try await Self.waitFor(timeout: 1) { slow.availability != nil }
+        try model.selectSuggestion(suggestion(named: "Fast", in: model))
+        try await Self.waitFor(timeout: 1) { model.phase == .password(serverDisplay: "Fast") }
+        model.passwordUsername = "typed"
+        slow.finish(isEnabled: slowServerHasQuickConnect)
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(model.phase, .password(serverDisplay: "Fast"))
+        XCTAssertEqual(model.passwordUsername, "typed")
+        XCTAssertEqual(model.selectedServer?.displayName, "Fast")
+    }
+
+    func testLateCheckDoesNotLeaveManualEntry() async throws {
+        try addServer(named: "Slow", url: "https://slow.invalid")
+        let slow = SuspendedAvailabilityTransport()
+        let model = makeModel(quickConnectTransportFactory: { _ in slow })
+        defer { model.stop() }
+
+        try model.selectSuggestion(suggestion(named: "Slow", in: model))
+        try await Self.waitFor(timeout: 1) { slow.availability != nil }
+        model.tapManualEntry()
+        slow.finish(isEnabled: false)
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(model.phase, .manualEntry)
+    }
+
+    func testLatePasswordResponseDoesNotSignInAfterChoosingAnotherServer() async throws {
+        try addServer(named: "First", url: "https://first.invalid")
+        try addServer(named: "Second", url: "https://second.invalid")
+        var pending: CheckedContinuation<OnboardingViewModel.PasswordAuthResult, Never>?
+        let model = makeModel(
+            passwordAuthenticator: { _, _, _ in await withCheckedContinuation { pending = $0 } }
+        )
+        defer { model.stop() }
+        try model.selectSuggestion(suggestion(named: "First", in: model))
+        try await Self.waitFor(timeout: 1) { model.phase == .password(serverDisplay: "First") }
+        model.passwordUsername = "tester"
+        let submission = Task { await model.submitPassword() }
+        try await Self.waitFor(timeout: 1) { pending != nil }
+
+        model.backToWelcome()
+        XCTAssertFalse(model.isAuthenticating)
+        try model.selectSuggestion(suggestion(named: "Second", in: model))
+        try await Self.waitFor(timeout: 1) { model.phase == .password(serverDisplay: "Second") }
+        let response = try JSONDecoder().decode(AuthResponse.self, from: Data("""
+        {"User": {"Id": "user", "Name": "tester"}, "AccessToken": "token", "ServerId": "server"}
+        """.utf8))
+        pending?.resume(returning: .init(response: response, deviceID: "device"))
+        await submission.value
+
+        XCTAssertEqual(model.phase, .password(serverDisplay: "Second"))
+        XCTAssertFalse(appState.isAuthenticated)
+    }
+
+    @discardableResult
+    private func addServer(named name: String, url: String) throws -> ServerConfiguration {
+        let server = try ServerConfiguration(name: name, jellyfinURL: XCTUnwrap(URL(string: url)))
+        appState.addServer(server)
+        return server
+    }
+
+    private func suggestion(
+        named name: String,
+        in model: OnboardingViewModel
+    ) throws -> WelcomeView.Suggestion {
+        let suggestions = model.welcomeSuggestions
+        return try XCTUnwrap(([suggestions.primary].compactMap(\.self) + suggestions.secondary).first {
+            $0.title == name
+        })
+    }
+
+    private func makeModel(
+        quickConnectTransportFactory: @escaping OnboardingViewModel.QuickConnectTransportFactory = { _ in
+            UnavailableQuickConnectTransport()
+        },
+        passwordAuthenticator: OnboardingViewModel.PasswordAuthenticator? = nil
+    ) -> OnboardingViewModel {
+        OnboardingViewModel(
+            appState: appState,
+            onboardingManager: OnboardingManager(),
+            quickConnectTransportFactory: quickConnectTransportFactory,
+            passwordAuthenticator: passwordAuthenticator
+        )
+    }
+
+    private static func waitFor(
+        timeout: TimeInterval,
+        condition: @MainActor () -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Condition not met within \(timeout)s")
+    }
+}
+
+private struct UnavailableQuickConnectTransport: QuickConnectTransport {
+    func isEnabled(serverURL _: URL) async throws -> Bool {
+        false
+    }
+
+    func initiate(serverURL _: URL) async throws -> QuickConnectInitiateResponse {
+        throw QuickConnectSession.QuickConnectError.notEnabled
+    }
+
+    func pollState(serverURL _: URL, secret _: String) async throws -> QuickConnectStateResponse {
+        throw QuickConnectSession.QuickConnectError.notEnabled
+    }
+
+    func authenticate(serverURL _: URL, secret _: String) async throws -> AuthResponse {
+        throw QuickConnectSession.QuickConnectError.notEnabled
+    }
+}
+
+@MainActor
+private final class SuspendedAvailabilityTransport: QuickConnectTransport {
+    var availability: CheckedContinuation<Bool, Never>?
+
+    func finish(isEnabled: Bool) {
+        availability?.resume(returning: isEnabled)
+        availability = nil
+    }
+
+    func isEnabled(serverURL _: URL) async throws -> Bool {
+        await withCheckedContinuation { availability = $0 }
+    }
+
+    func initiate(serverURL _: URL) async throws -> QuickConnectInitiateResponse {
+        .init(code: "SLOW12", secret: "slow-secret")
+    }
+
+    func pollState(serverURL _: URL, secret _: String) async throws -> QuickConnectStateResponse {
+        .init(authenticated: false)
+    }
+
+    func authenticate(serverURL _: URL, secret _: String) async throws -> AuthResponse {
+        throw QuickConnectSession.QuickConnectError.invalidResponse
+    }
+}
