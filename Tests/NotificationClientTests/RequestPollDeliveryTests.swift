@@ -15,6 +15,8 @@ import XCTest
         private var manager: NotificationManager!
         private var service: RequestNotificationService!
         private var lookups: TitleLookups!
+        /// Server pages behind the last poller made.
+        private var server: Pages!
 
         private let approvedBody = "\"Title 507\" has been approved and will be processed."
         private let availableBody = "\"Title 507\" is now available to watch."
@@ -198,8 +200,9 @@ import XCTest
             let completed = await background.value
             XCTAssertFalse(completed)
             XCTAssertTrue(bodies.isEmpty)
-            lookups = TitleLookups()
-            try await poll([request(status: 3)])
+            await lookups.recover()
+            let retried = await poller.poll()
+            XCTAssertTrue(retried)
             XCTAssertEqual(bodies, [declinedBody])
         }
 
@@ -213,6 +216,8 @@ import XCTest
 
             XCTAssertEqual(completed, [true, true])
             XCTAssertEqual(bodies, [declinedBody])
+            let fetches = await server.fetches
+            XCTAssertEqual(fetches, 2)
         }
 
         func testCancellingAJoinedPollEndsIt() async throws {
@@ -348,6 +353,7 @@ import XCTest
                     RequestsResponse.self, from: JSONSerialization.data(withJSONObject: json)
                 )
             })
+            server = responses
             return RequestStatusPoller(
                 modelContainer: container,
                 serverID: "A",
@@ -372,12 +378,14 @@ import XCTest
 
     private actor Pages {
         private var values: [RequestsResponse]
+        private(set) var fetches = 0
 
         init(_ values: [RequestsResponse]) {
             self.values = values
         }
 
         func next() throws -> RequestsResponse {
+            fetches += 1
             guard let value = values.first else { throw TestError() }
             if values.count > 1 {
                 values.removeFirst()
@@ -398,6 +406,11 @@ import XCTest
 
         func hang() {
             hangs = true
+        }
+
+        func recover() {
+            hangs = false
+            hook = nil
         }
 
         func onLookup(_ hook: (@Sendable () async -> Void)?) {
