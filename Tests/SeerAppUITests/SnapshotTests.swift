@@ -34,47 +34,50 @@ final class SnapshotTests: XCTestCase {
         let app = XCUIApplication()
 
         connectToDemoJellyfin(app: app)
-        skipJellyseerr(app: app)
         snapshotLibrary(app: app)
-        snapshotSearch(app: app)
+        // Search last: its keyboard covers the tab bar.
         snapshotDownloads(app: app)
+        snapshotSearch(app: app)
     }
 
     // MARK: - Onboarding
 
+    /// Drives welcome -> manual server entry -> password sign-in. Servers with
+    /// Quick Connect enabled show a code first, so switch to the password form.
     private func connectToDemoJellyfin(app: XCUIApplication) {
-        let serverField = app.textFields["Server URL"]
-        guard serverField.waitForExistence(timeout: 15) else {
-            XCTFail("Server URL field never appeared — is onboarding gated behind something else?")
-            return
-        }
+        let manualEntry = app.buttons["welcome.manualEntry"]
+        XCTAssertTrue(manualEntry.waitForExistence(timeout: 15), "Welcome screen never appeared")
+        manualEntry.tap()
 
+        let serverField = app.textFields["manual.url"]
+        XCTAssertTrue(serverField.waitForExistence(timeout: 5))
         serverField.tap()
         serverField.typeText(Self.serverURL)
+        app.buttons["manual.continue"].tap()
 
+        let usePassword = app.buttons["quickconnect.usePassword"]
         let usernameField = app.textFields["Username"]
-        XCTAssertTrue(usernameField.waitForExistence(timeout: 5))
+        // Wait generously: the public demo can be slow.
+        let deadline = Date(timeIntervalSinceNow: 45)
+        while !usePassword.exists, !usernameField.exists, Date() < deadline {
+            _ = usernameField.waitForExistence(timeout: 1)
+        }
+        if usePassword.exists {
+            usePassword.tap()
+        }
+
+        XCTAssertTrue(usernameField.waitForExistence(timeout: 5), "Password form never appeared")
         usernameField.tap()
         usernameField.typeText(Self.username)
 
         if !Self.password.isEmpty {
             let passwordField = app.secureTextFields["Password"]
-            if passwordField.waitForExistence(timeout: 5) {
-                passwordField.tap()
-                passwordField.typeText(Self.password)
-            }
+            passwordField.tap()
+            passwordField.typeText(Self.password)
         }
 
-        app.buttons["Connect"].tap()
+        app.buttons["Sign In"].tap()
         dismissSavePasswordPrompt()
-    }
-
-    private func skipJellyseerr(app: XCUIApplication) {
-        let skipButton = app.buttons["Skip for Now"]
-        // Wait generously — Jellyfin connection can be slow against the public demo.
-        if skipButton.waitForExistence(timeout: 45) {
-            skipButton.tap()
-        }
     }
 
     /// iOS 18+ shows a Springboard "Save Password?" sheet whenever a
@@ -98,18 +101,17 @@ final class SnapshotTests: XCTestCase {
     // MARK: - Tab screenshots
 
     private func snapshotLibrary(app: XCUIApplication) {
-        // Library tab is the default landing tab; just wait for any media tile to render.
-        // Cards typically expose their title as an accessibility label, so look for the
-        // collection-style scroll view first then settle for the tab bar's existence.
-        _ = app.scrollViews.firstMatch.waitForExistence(timeout: 30)
+        XCTAssertTrue(
+            app.buttons["settingsButton"].firstMatch.waitForExistence(timeout: 45),
+            "Sign-in did not reach the Library"
+        )
+        // Give posters time to load.
+        _ = app.images.firstMatch.waitForExistence(timeout: 30)
         snapshot("01-Library")
     }
 
     private func snapshotSearch(app: XCUIApplication) {
-        let searchTab = app.tabBars.buttons["Search"]
-        if searchTab.waitForExistence(timeout: 5) {
-            searchTab.tap()
-        }
+        openTab("Search", app: app)
 
         let searchField = app.searchFields.firstMatch
         if searchField.waitForExistence(timeout: 5) {
@@ -122,11 +124,16 @@ final class SnapshotTests: XCTestCase {
     }
 
     private func snapshotDownloads(app: XCUIApplication) {
-        let downloadsTab = app.tabBars.buttons["Downloads"]
-        if downloadsTab.waitForExistence(timeout: 5) {
-            downloadsTab.tap()
-            sleep(1)
-        }
+        openTab("Downloads", app: app)
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 5))
         snapshot("03-Downloads")
+    }
+
+    /// iPad's adaptable tab bar is not exposed under `tabBars`.
+    private func openTab(_ name: String, app: XCUIApplication) {
+        let phoneTab = app.tabBars.buttons[name]
+        let tab = phoneTab.exists ? phoneTab : app.buttons[name].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "\(name) tab not found")
+        tab.tap()
     }
 }
