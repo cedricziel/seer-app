@@ -219,6 +219,7 @@ struct DownloadRow: View {
     var onShowInLibrary: (() -> Void)?
 
     @State private var downloadFeedback = DownloadActionFeedback()
+    @State private var isConfirmingPause = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -280,8 +281,13 @@ struct DownloadRow: View {
                 }
 
                 if download.state == .downloading {
-                    ProgressView(value: download.progress)
-                        .tint(.accentColor)
+                    if let progress = download.knownProgress {
+                        ProgressView(value: progress)
+                            .tint(.accentColor)
+                    } else {
+                        ProgressView()
+                            .accessibilityLabel("Downloading, size unknown")
+                    }
                 }
             }
 
@@ -315,22 +321,27 @@ struct DownloadRow: View {
         }
         .padding(.vertical, 4)
         .downloadErrorAlert(downloadFeedback)
+        .pauseRestartWarning(isPresented: $isConfirmingPause) {
+            if download.state == .downloading {
+                pause()
+            }
+        }
         #if !os(tvOS)
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button(role: .destructive) {
-                    Task {
-                        await downloadFeedback.perform {
-                            try await manager.deleteDownload(download.id)
-                        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                Task {
+                    await downloadFeedback.perform {
+                        try await manager.deleteDownload(download.id)
                     }
-                } label: {
-                    Label("Delete", systemImage: "trash")
                 }
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
+        }
         #endif
-            .contextMenu {
-                downloadContextMenu
-            }
+        .contextMenu {
+            downloadContextMenu
+        }
     }
 
     @ViewBuilder
@@ -347,10 +358,10 @@ struct DownloadRow: View {
         // Pause (downloading only)
         if download.state == .downloading {
             Button {
-                Task {
-                    await downloadFeedback.perform {
-                        try await manager.pauseDownload(download.id)
-                    }
+                if download.knownProgress == nil {
+                    isConfirmingPause = true
+                } else {
+                    pause()
                 }
             } label: {
                 Label("Pause", systemImage: "pause.fill")
@@ -433,7 +444,7 @@ struct DownloadRow: View {
         case .pending:
             .pending
         case .downloading:
-            .downloading(progress: download.progress)
+            .downloading(progress: download.knownProgress, bytesDownloaded: download.bytesDownloaded)
         case .paused:
             .paused
         case .waitingForWiFi:
@@ -455,6 +466,14 @@ struct DownloadRow: View {
             .green
         case .failed:
             .red
+        }
+    }
+
+    private func pause() {
+        Task {
+            await downloadFeedback.perform {
+                try await manager.pauseDownload(download.id)
+            }
         }
     }
 

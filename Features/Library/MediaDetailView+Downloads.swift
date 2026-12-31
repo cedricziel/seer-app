@@ -90,7 +90,9 @@ extension MediaDetailView {
             case .pending:
                 downloadState = .pending
             case .downloading:
-                downloadState = .downloading(progress: download.progress)
+                downloadState = .downloading(
+                    progress: download.knownProgress, bytesDownloaded: download.bytesDownloaded
+                )
             case .paused:
                 downloadState = .paused
             case .waitingForWiFi:
@@ -146,7 +148,9 @@ extension MediaDetailView {
                 case .pending:
                     episodeDownloadStates[episode.id] = .pending
                 case .downloading:
-                    episodeDownloadStates[episode.id] = .downloading(progress: download.progress)
+                    episodeDownloadStates[episode.id] = .downloading(
+                        progress: download.knownProgress, bytesDownloaded: download.bytesDownloaded
+                    )
                 case .paused:
                     episodeDownloadStates[episode.id] = .paused
                 case .waitingForWiFi:
@@ -176,7 +180,8 @@ extension MediaDetailView {
 
         switch download.state {
         case .pending: return .pending
-        case .downloading: return .downloading(progress: download.progress)
+        case .downloading:
+            return .downloading(progress: download.knownProgress, bytesDownloaded: download.bytesDownloaded)
         case .paused: return .paused
         case .waitingForWiFi: return .waitingForWiFi
         case .completed: return .completed

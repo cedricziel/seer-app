@@ -16,6 +16,10 @@ final class EpisodeDownloadActionTests: XCTestCase {
         assertAction(state: .downloading(progress: 0.5), downloads: 0, cancellations: 1)
     }
 
+    func testDownloadOfUnknownSizeAsksBeforePausing() {
+        assertAction(state: .downloading(progress: nil, bytesDownloaded: 7), downloads: 0, cancellations: 0)
+    }
+
     func testPendingDownloadUsesCancelAction() {
         assertAction(state: .pending, downloads: 0, cancellations: 1)
     }
