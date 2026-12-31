@@ -179,8 +179,8 @@ public actor RequestStatusPoller {
         return try await service.getRequests(take: 50, skip: 0, filter: .all, sort: .modified)
     }
 
-    /// The cached statuses only move once the request's changes are delivered or
-    /// suppressed, so that anything else is detected again by the next poll.
+    /// A cached status only moves once its change is delivered or suppressed, so
+    /// that anything else is detected again by the next poll.
     private func process(
         _ request: MediaRequest,
         cached: CachedRequestStatusSnapshot?,
@@ -190,10 +190,15 @@ public actor RequestStatusPoller {
         let baseline = cached.map { Baseline(status: $0.status, mediaStatus: $0.mediaStatus) }
             ?? (isNew ? Baseline.unseen : nil)
         let changes = baseline.map { Self.detectChanges(since: $0, in: request, title: knownTitle) } ?? []
-        let handled = await deliver(changes, for: request)
+        let deferred = await deliver(changes, for: request)
 
-        let current = Baseline(request)
-        let next = handled ? current : baseline ?? current
+        var next = Baseline(request)
+        if let baseline, !deferred.isEmpty {
+            next.status = baseline.status
+        }
+        if let baseline, case .available = deferred.last {
+            next.mediaStatus = baseline.mediaStatus
+        }
         try await store.upsertCachedStatus(
             requestID: request.id,
             status: next.status,
@@ -208,18 +213,23 @@ public actor RequestStatusPoller {
 
     /// Changes to one request share a notification identifier, so an earlier one
     /// is only sent if the later one is suppressed.
-    /// - Returns: Whether nothing is left to offer again.
-    private func deliver(_ changes: [RequestStatusChange], for request: MediaRequest) async -> Bool {
-        for change in changes.reversed() {
-            guard !isInterrupted else { return false }
+    /// - Returns: The changes to offer again.
+    private func deliver(
+        _ changes: [RequestStatusChange],
+        for request: MediaRequest
+    ) async -> [RequestStatusChange] {
+        var remaining = changes
+        while let change = remaining.last, !isInterrupted {
             let outcome = await notify(change, serverID) { [weak self] in
                 await self?.lookUpTitle(of: request)
             }
-            if outcome != .suppressed {
-                return outcome == .delivered
+            switch outcome {
+            case .delivered: return []
+            case .suppressed: remaining.removeLast()
+            case .deferred: return remaining
             }
         }
-        return true
+        return remaining
     }
 
     private func lookUpTitle(of request: MediaRequest) async -> String? {
@@ -265,8 +275,8 @@ public actor RequestStatusPoller {
             mediaStatus: MediaRequest.MediaAvailabilityStatus.unknown.rawValue
         )
 
-        let status: Int
-        let mediaStatus: Int?
+        var status: Int
+        var mediaStatus: Int?
 
         init(status: Int, mediaStatus: Int?) {
             self.status = status

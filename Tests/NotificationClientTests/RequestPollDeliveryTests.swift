@@ -169,6 +169,21 @@ import XCTest
             XCTAssertEqual(bodies, [approvedBody])
         }
 
+        func testSuppressedAvailabilityIsNotReplayedWithADeferredApproval() async throws {
+            try await manager.updatePreferences { $0.requestAvailableEnabled = false }
+            let poller = try makePoller([request()], [request(status: 2, media: 5)])
+            await poller.poll()
+            center.addError = TestError()
+            await poller.poll()
+
+            try await manager.updatePreferences { $0.requestAvailableEnabled = true }
+            center.addError = nil
+            await poller.poll()
+            await poller.poll()
+
+            XCTAssertEqual(bodies, [approvedBody])
+        }
+
         func testSessionRetiredMidPollKeepsUndeliveredChanges() async throws {
             let changed = [request(status: 3), request(8, status: 3)]
             let poller = try makePoller([request(), request(8)], changed)
