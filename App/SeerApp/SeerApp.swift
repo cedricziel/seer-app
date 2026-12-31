@@ -19,7 +19,6 @@ struct SeerApp: App {
     @StateObject private var appState: AppState
     @StateObject private var offlineSyncService: OfflineSyncService
     @StateObject private var networkMonitor: NetworkMonitor
-    @StateObject private var flowmarkRouter = FlowmarkURLRouter()
     @State private var downloadManager: DownloadManager?
     @State private var notificationManager: NotificationManager?
     #if !os(tvOS)
@@ -131,7 +130,6 @@ struct SeerApp: App {
                 .environmentObject(appState)
                 .environmentObject(offlineSyncService)
                 .environmentObject(networkMonitor)
-                .environmentObject(flowmarkRouter)
                 .environmentObject(appDelegate.notificationNavigation)
                 .modelContainer(modelContainer)
                 .task {
@@ -167,9 +165,6 @@ struct SeerApp: App {
                     spotlightIndexer?.reconcile()
                 }
             #endif
-                .onOpenURL { url in
-                    flowmarkRouter.route(url)
-                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         syncDownloadedPlaybackProgress()
