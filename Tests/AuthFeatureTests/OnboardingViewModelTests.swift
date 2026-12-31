@@ -18,7 +18,7 @@ final class OnboardingViewModelTests: XCTestCase {
         // In-memory SwiftData container so tests don't touch the user's
         // CloudKit-backed store.
         let schema = Schema([ServerConfiguration.self])
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         modelContainer = try ModelContainer(for: schema, configurations: [config])
         appState = AppState()
         appState.setModelContext(ModelContext(modelContainer))
