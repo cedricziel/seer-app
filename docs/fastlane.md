@@ -37,17 +37,20 @@ make fastlane-beta         # ship a TestFlight build
 | `sync_metadata` | Pushes `fastlane/metadata/` to App Store Connect without touching the binary or screenshots. Useful for copy-only edits. |
 | `sync_signing` | Pulls signing certs/profiles via `match`. Pass `type:development\|appstore`. |
 | `bootstrap_signing` | One-time: creates new certs/profiles in your match repo. |
-| `refresh_dsyms` | Downloads dSYMs from App Store Connect and uploads them to your crash backend. |
-| `bump_build` / `bump_version` | Wraps the existing `scripts/bump-*.sh` helpers. |
+| `refresh_dsyms` | Downloads dSYMs from App Store Connect. |
+| `screenshots` | Captures App Store screenshots with the `SeerAppUITests` scheme. |
+| `show_build_number` | Prints the build number derived from the commit count. |
 
-Run any lane via the Makefile (`make fastlane-<lane>`) or directly with
-`bundle exec fastlane <lane>`.
+Run a lane with `bundle exec fastlane <lane>`. The Makefile wraps the common
+ones: `make fastlane-test`, `fastlane-build`, `fastlane-beta`, `fastlane-release`,
+`fastlane-match` (the `sync_signing` lane), `fastlane-bootstrap-signing`,
+`fastlane-sync-metadata`, and `fastlane-screenshots`.
 
 ## Required configuration
 
 Every variable below is read from the environment. Locally, put them in
 `fastlane/.env` (gitignored). In CI, configure them as Actions secrets — see
-`.github/workflows/beta.yml`. `fastlane/.env.example` is the canonical list.
+`.github/workflows/release-please.yml`. `fastlane/.env.example` is the canonical list.
 
 ### App Store Connect API key
 
@@ -94,8 +97,9 @@ make fastlane-match TYPE=appstore
 
 Two workflows are provided:
 
-- **`.github/workflows/ci.yml`** — lint, format check, build, run tests on
-  every push and PR. No secrets required.
+- **`.github/workflows/ci.yml`** — lint, format check, tests, and unsigned iOS,
+  tvOS, and macOS archives on pushes and pull requests to `main`. No secrets are
+  required. All five checks must pass before a pull request can merge.
 - **`.github/workflows/release-please.yml`** — manages release PRs and, when
   one is merged, automatically builds and uploads to TestFlight. See
   [`docs/releases.md`](releases.md) for the full flow.
@@ -112,8 +116,9 @@ Two workflows are provided:
 | `MATCH_KEYCHAIN_PASSWORD` | Any random string |
 | `MATCH_DEPLOY_KEY` | Read-only SSH deploy key for the certificates repo |
 
-The `production` GitHub Actions environment is used by `beta.yml`, so you can
-require reviewers before any TestFlight push.
+TestFlight uploads run in the `staging` GitHub Actions environment, and App
+Store submissions run in `production`. See
+[approval gates](releases.md#approval-gates).
 
 ## Publishing the app repo publicly
 
@@ -185,9 +190,9 @@ release-please version bump.
 
 App Store release notes are plain text and capped at 4000 characters. If your
 release-please body uses heavy markdown, either tighten the
-`release-notes-section` template in `release-please-config.json` or override
-per-release by editing `release_notes.txt` and committing before the release
-is graduated.
+`release-notes-section` template in `release-please-config.json` or edit the
+GitHub release body before you graduate the release. A non-empty body replaces
+the committed `release_notes.txt`.
 
 ### Fields kept out of git (managed in ASC web UI)
 
