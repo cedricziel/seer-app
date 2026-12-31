@@ -9,6 +9,8 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var notificationNavigation: NotificationNavigation
+    /// Owned by the window, so each one keeps its own tab and opens its own links.
+    @StateObject private var flowmarkRouter = FlowmarkURLRouter()
     @StateObject private var onboardingManager = OnboardingManager()
     @StateObject private var wifiMonitor = WiFiSSIDMonitor.shared
     @State private var resolvedContext: ServerURLResolver.Context?
@@ -29,7 +31,8 @@ struct ContentView: View {
                 if let resolvedContext, let currentContext = resolutionContext,
                    resolvedContext.matchesConfiguration(of: currentContext) {
                     MainTabView(
-                        notificationPresentationReady: checkedAuthentication == true
+                        // Every window sees the tap; one the user is not looking at must not take it.
+                        notificationPresentationReady: scenePhase == .active && checkedAuthentication == true
                             && !onboardingManager.showWhatsNew && !whatsNewPresentationActive
                             && !showPiPRestorePlayer && !pipPresentationActive
                     )
@@ -42,6 +45,10 @@ struct ContentView: View {
                 OnboardingFlowView(appState: appState, onboardingManager: onboardingManager)
                     .environmentObject(onboardingManager)
             }
+        }
+        .environmentObject(flowmarkRouter)
+        .onOpenURL { url in
+            flowmarkRouter.route(url)
         }
         .task(id: resolutionContext) {
             guard let server = appState.activeServer else { return }
@@ -265,6 +272,5 @@ struct MainTabView: View {
 #Preview {
     ContentView()
         .environmentObject(AppState())
-        .environmentObject(FlowmarkURLRouter())
         .environmentObject(NotificationNavigation())
 }
