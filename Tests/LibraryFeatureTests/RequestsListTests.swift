@@ -46,7 +46,8 @@ final class RequestsListTests: XCTestCase {
         await model.loadMoreRequests()
 
         let row = try XCTUnwrap(model.requests.last)
-        await waitUntil { model.displayTitle(for: row) == "Movie 30" }
+        await model.detailsTask?.value
+        XCTAssertEqual(model.displayTitle(for: row), "Movie 30")
     }
 
     func testMovieAndShowWithTheSameIDKeepTheirOwnTitles() async {
@@ -56,8 +57,9 @@ final class RequestsListTests: XCTestCase {
         let model = makeModel(api: api)
 
         await model.loadRequests()
+        await model.detailsTask?.value
 
-        await waitUntil { model.requests.map { model.displayTitle(for: $0) } == ["Movie 7", "Show 7"] }
+        XCTAssertEqual(model.requests.map { model.displayTitle(for: $0) }, ["Movie 7", "Show 7"])
     }
 
     func testCachedRequestsCarryTitlesAndRequestDates() async throws {
@@ -72,10 +74,13 @@ final class RequestsListTests: XCTestCase {
         await model.loadRequests()
 
         let cached = { try? container.mainContext.fetch(FetchDescriptor<CachedRequest>()).first }
-        await waitUntil { cached()?.title == "Movie 1" }
+        await model.detailsTask?.value
+        XCTAssertEqual(cached()?.title, "Movie 1")
         XCTAssertEqual(cached()?.requestedAt, Date(timeIntervalSince1970: 1_767_225_601))
 
         await model.silentRefresh()
+        // A lookup that outlives the container would crash on its released context.
+        await model.detailsTask?.value
         XCTAssertEqual(cached()?.title, "Movie 1")
     }
 
@@ -84,15 +89,6 @@ final class RequestsListTests: XCTestCase {
     private func makeModel(state: AppState = AppState(), api: PagedRequestService) -> RequestsViewModel {
         let serverID = UUID()
         return RequestsViewModel(appState: state, service: api, serverIdentity: { serverID })
-    }
-
-    private func waitUntil(
-        _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line
-    ) async {
-        for _ in 0 ..< 2000 where !condition() {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        XCTAssertTrue(condition(), file: file, line: line)
     }
 }
 

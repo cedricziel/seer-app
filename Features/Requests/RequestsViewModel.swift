@@ -146,7 +146,8 @@ public final class RequestsViewModel: ObservableObject {
     private let pageSize: Int = 20
     private var hasMoreItems: Bool = true
     private var totalItems: Int = 0
-    private var detailsTask: Task<Void, Never>?
+    /// The latest title lookup. Tests wait for it.
+    private(set) var detailsTask: Task<Void, Never>?
 
     /// How many rows a refresh must ask for to replace everything on screen.
     private func refreshSize(for scope: Scope) -> Int {
