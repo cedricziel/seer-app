@@ -134,7 +134,7 @@ extension MediaDetailView {
                     onCancelDownload: {
                         await stopEpisodeDownload(episode)
                     },
-                    downloadState: downloadStateFor(episodeID: episode.id)
+                    downloadState: downloadStateFor(itemID: episode.id)
                 )
             }
         }

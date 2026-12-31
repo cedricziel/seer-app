@@ -217,7 +217,7 @@ extension MediaDetailView {
 
     var downloadButton: some View {
         ConfirmableDownloadButton(
-            state: downloadState,
+            state: downloadStateFor(itemID: item.id),
             onDownload: {
                 Task { await startDownload() }
             },
@@ -234,9 +234,6 @@ extension MediaDetailView {
                 Task { await deleteDownload() }
             }
         )
-        .task {
-            await updateDownloadState()
-        }
     }
 }
 
