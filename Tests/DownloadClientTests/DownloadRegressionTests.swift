@@ -149,6 +149,23 @@ final class DownloadRegressionTests: XCTestCase {
         XCTAssertEqual(saved?.state, .waitingForWiFi)
     }
 
+    func testRepeatedDownloadAddsNoRowInAnyState() async throws {
+        let states: [DownloadState] = [.pending, .downloading, .paused, .waitingForWiFi, .completed, .failed]
+        let item = MediaItem(id: "episode", name: "Episode", type: .episode)
+
+        for state in states {
+            let download = try await insertDownload(state: state)
+
+            try? await manager.downloadItem(item, serverID: "test-server", quality: .high)
+
+            let rows = try await manager.store.fetchAllDownloads()
+            XCTAssertEqual(rows.map(\.id), [download.id], "\(state)")
+            for row in rows {
+                try await manager.store.delete(downloadID: row.id)
+            }
+        }
+    }
+
     private func insertDownload(state: DownloadState) async throws -> Download {
         let download = makeDownload()
         download.state = state
