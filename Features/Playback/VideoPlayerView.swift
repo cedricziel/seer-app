@@ -96,8 +96,8 @@ private let logger = Logger(subsystem: "com.seer.app", category: "VideoPlayerVie
                 viewModel.loadAndPlay(startPositionTicks: startPositionTicks)
             }
             .onDisappear {
-                // Only stop if not going to PiP
-                if !PiPPlaybackManager.shared.isPiPActive {
+                // Keep this player only if it is the one in Picture in Picture.
+                if !PiPPlaybackManager.shared.isInPictureInPicture(viewModel.player) {
                     viewModel.stop()
                     // Clear the manager's player reference
                     PiPPlaybackManager.shared.clearPlayer()
@@ -287,7 +287,7 @@ private let logger = Logger(subsystem: "com.seer.app", category: "VideoPlayerVie
                     // Don't dismiss if we're in PiP mode or restoring from PiP
                     // The restoration presents the controller, which triggers this delegate
                     let pipManager = PiPPlaybackManager.shared
-                    if pipManager.isPiPActive || pipManager.isRestoring {
+                    if pipManager.isInPictureInPicture(viewModel.player) {
                         logger.debug("[VideoPlayer] Skipping dismiss - PiP active or restoring")
                         return
                     }

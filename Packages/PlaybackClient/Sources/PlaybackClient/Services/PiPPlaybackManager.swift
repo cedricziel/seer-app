@@ -39,6 +39,9 @@ public final class PiPPlaybackManager {
     /// Whether we're in the process of restoring UI (prevents clearing player on PiP stop)
     public private(set) var isRestoring: Bool = false
 
+    /// Whether the current interruption stopped a video that was playing.
+    private var resumesAfterInterruption = false
+
     /// Stores the restore completion handler until presentation completes
     private var restoreCompletionHandler: ((Bool) -> Void)?
 
@@ -51,7 +54,7 @@ public final class PiPPlaybackManager {
     /// Invoked when the user closes the PiP window outside of a restoration
     /// (the "X" button). Lets the owning view model stop playback and
     /// progress reporting, since no view is around to do it.
-    private var onPiPClosed: (@MainActor () -> Void)?
+    private var onPiPClosed: (@MainActor () -> Task<Void, Never>?)?
 
     /// Image URL for the current item's artwork (used for Now Playing info)
     private var artworkURL: URL?
@@ -88,6 +91,20 @@ public final class PiPPlaybackManager {
                 }
             }
 
+            NotificationCenter.default.addObserver(
+                forName: AVPlayer.rateDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let player = notification.object as? AVPlayer,
+                      let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String
+                else { return }
+                let playerID = ObjectIdentifier(player)
+                Task { @MainActor in
+                    self?.handleRateChange(of: playerID, reason: AVPlayer.RateDidChangeReason(rawValue: reason))
+                }
+            }
+
             // Observe audio session interruptions
             NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
@@ -117,7 +134,7 @@ public final class PiPPlaybackManager {
         reactivateAudioSession()
     }
 
-    private func handleAudioSessionInterruption(typeValue: UInt?, optionsValue: UInt?) {
+    func handleAudioSessionInterruption(typeValue: UInt?, optionsValue: UInt?) {
         #if canImport(UIKit)
             guard let typeValue,
                   let type = AVAudioSession.InterruptionType(rawValue: typeValue)
@@ -126,16 +143,20 @@ public final class PiPPlaybackManager {
             switch type {
             case .began:
                 print("[PiPManager] Audio session interrupted")
+                if let pipPlayer, pipPlayer.timeControlStatus != .paused {
+                    resumesAfterInterruption = true
+                }
             case .ended:
                 print("[PiPManager] Audio session interruption ended")
                 // Check if we should resume
                 if let optionsValue {
                     let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-                    if options.contains(.shouldResume), isPiPActive {
+                    if options.contains(.shouldResume), isPiPActive, resumesAfterInterruption {
                         reactivateAudioSession()
                         pipPlayer?.play()
                     }
                 }
+                resumesAfterInterruption = false
             @unknown default:
                 break
             }
@@ -176,7 +197,7 @@ public final class PiPPlaybackManager {
             item: MediaItem,
             controller: AVPlayerViewController,
             delegate: any AVPlayerViewControllerDelegate,
-            onClosed: (@MainActor () -> Void)? = nil
+            onClosed: (@MainActor () -> Task<Void, Never>?)? = nil
         ) {
             print("[PiPManager] pipDidStart - storing delegate to prevent deallocation")
             pipPlayer = player
@@ -184,6 +205,7 @@ public final class PiPPlaybackManager {
             pipController = controller
             pipDelegate = delegate // CRITICAL: Keep delegate alive!
             onPiPClosed = onClosed
+            resumesAfterInterruption = false
             isPiPActive = true
             isRestoring = false
         }
@@ -199,6 +221,8 @@ public final class PiPPlaybackManager {
             isPiPActive = false
             return
         }
+        // AVKit also reports a stop after a completed restore. That video stays.
+        guard isPiPActive else { return }
 
         print("[PiPManager] pipDidStop - closing (not restoring)")
         // The user dismissed the PiP window. Nothing else owns the player any
@@ -206,7 +230,7 @@ public final class PiPPlaybackManager {
         pipPlayer?.pause()
         let closed = onPiPClosed
         clearPlayer()
-        closed?()
+        _ = closed?()
     }
 
     /// Marks the start of a restoration flow without doing any UIKit presentation.
@@ -277,7 +301,10 @@ public final class PiPPlaybackManager {
     private func finishRestoration(success: Bool) {
         print("[PiPManager] finishRestoration - success: \(success)")
         isRestoring = false
-        isPiPActive = false
+        // After a failed restore the window still closes, which must stop the video.
+        if success {
+            isPiPActive = false
+        }
         shouldRestorePlayer = false
         restoreCompletionHandler = nil
         // Keep pipPlayer, pipItem, and pipController until explicitly cleared
@@ -316,6 +343,39 @@ public final class PiPPlaybackManager {
         isRestoring = false
         shouldRestorePlayer = false
         restoreCompletionHandler = nil
+    }
+
+    /// Whether this player, not just any, belongs to the Picture in Picture session.
+    public func isInPictureInPicture(_ player: AVPlayer?) -> Bool {
+        guard let player, player === pipPlayer else { return false }
+        return isPiPActive || isRestoring
+    }
+
+    /// Stops the video held for Picture in Picture because another one is about to play.
+    /// - Returns: The pending stop report of the ended session.
+    @discardableResult
+    public func endSession() -> Task<Void, Never>? {
+        guard let pipPlayer else { return nil }
+        pipPlayer.pause()
+        let closed = onPiPClosed
+        releaseSession(of: pipPlayer)
+        return closed?()
+    }
+
+    /// Ends the session only if it holds this player, without closing its owner,
+    /// which is about to replace the player.
+    public func releaseSession(of player: AVPlayer) {
+        guard player === pipPlayer else { return }
+        #if canImport(UIKit)
+            pipController?.player = nil
+        #endif
+        clearPlayer()
+    }
+
+    func handleRateChange(of playerID: ObjectIdentifier, reason: AVPlayer.RateDidChangeReason) {
+        guard let pipPlayer, ObjectIdentifier(pipPlayer) == playerID else { return }
+        // The system can pause the player before the interruption notification arrives.
+        resumesAfterInterruption = reason == .audioSessionInterrupted
     }
 
     // MARK: - Now Playing Info
