@@ -47,8 +47,13 @@ public final class MediaItemSyncService {
         serverConfig: ServerConfiguration,
         service: JellyfinService
     ) async throws {
-        let items = try await service.getContinueWatching(limit: 20)
+        // Well above the 20 shown, so the list is usually complete.
+        let limit = 200
+        let items = try await service.getContinueWatching(limit: limit)
         try await syncItems(items, serverConfig: serverConfig, library: nil)
+        if items.count < limit {
+            try clearResumePositions(missingFrom: items, serverConfigurationID: serverConfig.id)
+        }
     }
 
     /// Syncs latest items
@@ -266,9 +271,13 @@ public final class MediaItemSyncService {
         }
 
         // Update or create items
+        let unsynced = try unsyncedItemIDs(serverConfigurationID: configID)
         for serverItem in serverItems {
             if let existing = existingById[serverItem.id] {
-                updateCachedItem(existing, from: serverItem, library: library)
+                updateCachedItem(
+                    existing, from: serverItem, library: library,
+                    keepingLocalProgress: unsynced.contains(serverItem.id)
+                )
             } else {
                 let cached = createCachedItem(from: serverItem, serverConfig: serverConfig, library: library)
                 modelContext.insert(cached)
@@ -330,10 +339,38 @@ public final class MediaItemSyncService {
         )
     }
 
+    /// Items whose local progress has not reached the server yet.
+    private func unsyncedItemIDs(serverConfigurationID: UUID) throws -> Set<String> {
+        let descriptor = FetchDescriptor<CachedUserProgress>(
+            predicate: #Predicate { $0.serverConfigurationID == serverConfigurationID }
+        )
+        return try Set(modelContext.fetch(descriptor).map(\.mediaItemId))
+    }
+
+    /// Items the server no longer lists as resumable were finished or reset
+    /// elsewhere. Only videos, the media type the resume list is asked for.
+    private func clearResumePositions(missingFrom items: [MediaItem], serverConfigurationID: UUID) throws {
+        guard serverExists(serverConfigurationID) else { return }
+        let listed = Set(items.map(\.id))
+        let unsynced = try unsyncedItemIDs(serverConfigurationID: serverConfigurationID)
+        let descriptor = FetchDescriptor<CachedMediaItem>(
+            predicate: #Predicate {
+                $0.serverConfigurationID == serverConfigurationID && ($0.playbackPositionTicks ?? 0) > 0 &&
+                    ($0.mediaType == "Movie" || $0.mediaType == "Episode")
+            }
+        )
+        for item in try modelContext.fetch(descriptor)
+            where !listed.contains(item.id) && !unsynced.contains(item.id) {
+            item.playbackPositionTicks = 0
+        }
+        try modelContext.save()
+    }
+
     private func updateCachedItem(
         _ cached: CachedMediaItem,
         from serverItem: MediaItem,
-        library: CachedLibrary?
+        library: CachedLibrary?,
+        keepingLocalProgress: Bool
     ) {
         // Server wins for metadata
         cached.name = serverItem.name
@@ -364,17 +401,13 @@ public final class MediaItemSyncService {
             cached.libraryId = library.id
         }
 
-        // Merge progress (take higher value for position)
-        if let serverPosition = serverItem.userData?.playbackPositionTicks {
-            if let localPosition = cached.playbackPositionTicks {
-                cached.playbackPositionTicks = max(localPosition, serverPosition)
-            } else {
-                cached.playbackPositionTicks = serverPosition
-            }
-        }
-
-        // Use server values for favorite/played if no pending local change
         cached.playCount = serverItem.userData?.playCount
+
+        // Progress still waiting to upload is newer than what the server reports.
+        guard !keepingLocalProgress else { return }
+        if let serverPosition = serverItem.userData?.playbackPositionTicks {
+            cached.playbackPositionTicks = serverPosition
+        }
         cached.isFavorite = serverItem.userData?.isFavorite ?? false
         cached.isPlayed = serverItem.userData?.played ?? false
         cached.lastPlayedDate = serverItem.userData?.lastPlayedDate
