@@ -220,8 +220,9 @@ struct MainTabView: View {
             .allowsHitTesting(false)
         }
 
-        private static let shortcutTabs: [FlowmarkURLRouter.AppTab] = [
-            .library, .discover, .search, .requests, .downloads
+        /// Command-1 to Command-5, in the order the tabs are shown.
+        static let shortcutTabs: [FlowmarkURLRouter.AppTab] = [
+            .library, .discover, .search, .downloads, .requests
         ]
 
         private static func shortcutKey(for index: Int) -> KeyEquivalent {
