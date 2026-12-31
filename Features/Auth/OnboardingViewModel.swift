@@ -370,8 +370,7 @@ final class OnboardingViewModel: ObservableObject {
             guard selection == selectionID else { return }
             TelemetryService.shared.recordOnboardingAuthMethod(.password)
             await persistAndComplete(
-                accessToken: result.response.accessToken,
-                userID: result.response.user.id,
+                authResponse: result.response,
                 deviceID: result.deviceID,
                 selected: selected
             )
@@ -437,8 +436,7 @@ final class OnboardingViewModel: ObservableObject {
         let deviceID = await service.getDeviceID()
         guard quickConnectSession === session else { return }
         await persistAndComplete(
-            accessToken: authResponse.accessToken,
-            userID: authResponse.user.id,
+            authResponse: authResponse,
             deviceID: deviceID,
             selected: selected
         )
@@ -447,8 +445,7 @@ final class OnboardingViewModel: ObservableObject {
     // MARK: - Completion
 
     private func persistAndComplete(
-        accessToken: String,
-        userID: String,
+        authResponse: AuthResponse,
         deviceID: String,
         selected: SelectedServer
     ) async {
@@ -461,6 +458,14 @@ final class OnboardingViewModel: ObservableObject {
            let existing = appState.configuration(for: configurationID) {
             config = existing
             isNewConfiguration = false
+        } else if let existing = await appState.savedServer(
+            matching: selected.url,
+            serverID: authResponse.serverId,
+            userID: authResponse.user.id,
+            serverInfoFetcher: serverInfoFetcher
+        ) {
+            config = existing
+            isNewConfiguration = false
         } else {
             let internalURL = if selected.discoveredViaBonjour {
                 selected.url
@@ -470,7 +475,7 @@ final class OnboardingViewModel: ObservableObject {
             config = ServerConfiguration(
                 name: selected.displayName,
                 jellyfinURL: selected.url,
-                jellyfinUserID: userID,
+                jellyfinUserID: authResponse.user.id,
                 lastUsed: Date(),
                 createdAt: Date(),
                 internalJellyfinURL: internalURL == selected.url ? nil : internalURL,
@@ -482,8 +487,8 @@ final class OnboardingViewModel: ObservableObject {
 
         let credentialsSaved = appState.saveJellyfinCredentials(
             serverID: config.id,
-            accessToken: accessToken,
-            userID: userID,
+            accessToken: authResponse.accessToken,
+            userID: authResponse.user.id,
             deviceID: deviceID
         )
 

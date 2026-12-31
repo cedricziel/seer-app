@@ -121,22 +121,30 @@ struct AddServerView: View {
                 password: jellyfinPassword
             )
 
-            // Create server configuration
-            let config = ServerConfiguration(
-                name: serverName,
-                emoji: serverEmoji,
-                jellyfinURL: url,
-                jellyfinUserID: response.user.id,
-                lastUsed: Date(),
-                createdAt: Date()
-            )
+            let config: ServerConfiguration
+            if let existing = await appState.savedServer(
+                matching: url,
+                serverID: response.serverId,
+                userID: response.user.id
+            ) {
+                config = existing
+                serverName = existing.name
+                serverEmoji = existing.emoji
+            } else {
+                config = ServerConfiguration(
+                    name: serverName,
+                    emoji: serverEmoji,
+                    jellyfinURL: url,
+                    jellyfinUserID: response.user.id,
+                    lastUsed: Date(),
+                    createdAt: Date()
+                )
+                appState.addServer(config)
+            }
 
             // Store temporarily
             serverConfig = config
             jellyfinService = service
-
-            // Add to app state
-            appState.addServer(config)
 
             // Save credentials
             let deviceID = await service.getDeviceID()

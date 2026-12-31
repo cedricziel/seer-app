@@ -107,6 +107,56 @@ final class OnboardingServerSelectionTests: XCTestCase {
         XCTAssertFalse(appState.isAuthenticated)
     }
 
+    // MARK: - Adding a server that is already saved
+
+    func testAddingAKnownServerRefreshesItsLogin() async throws {
+        let saved = try addServer(named: "Saved", url: "https://media.invalid", userID: "user")
+        appState.saveJellyfinCredentials(
+            serverID: saved.id, accessToken: "old-token", userID: "user", deviceID: "shared-device"
+        )
+        defer { KeychainManager.shared.deleteServerCredentials(for: saved.id) }
+
+        try await signIn(url: "http://found.local:8096", token: "new-token", userID: "user", deviceID: "local-device")
+
+        XCTAssertEqual(appState.servers.map(\.id), [saved.id])
+        XCTAssertEqual(appState.activeServerID, saved.id)
+        XCTAssertEqual(saved.name, "Saved")
+        XCTAssertEqual(saved.jellyfinURL.host, "media.invalid")
+        XCTAssertEqual(appState.jellyfinAccessToken, "new-token")
+        XCTAssertEqual(appState.jellyfinDeviceID, "local-device")
+    }
+
+    func testAddingAnotherUserKeepsTheSavedLogin() async throws {
+        let saved = try addServer(named: "Saved", url: "https://media.invalid", userID: "user")
+        appState.saveJellyfinCredentials(
+            serverID: saved.id, accessToken: "old-token", userID: "user", deviceID: "shared-device"
+        )
+        defer { appState.servers.forEach { KeychainManager.shared.deleteServerCredentials(for: $0.id) } }
+
+        try await signIn(url: "https://media.invalid", token: "other-token", userID: "other", deviceID: "local-device")
+
+        XCTAssertEqual(appState.servers.count, 2)
+        let credentials = appState.jellyfinCredentials(for: saved.id)
+        XCTAssertEqual(credentials?.accessToken, "old-token")
+        XCTAssertEqual(credentials?.deviceId, "shared-device")
+    }
+
+    private func signIn(url: String, token: String, userID: String, deviceID: String) async throws {
+        let response = try JSONDecoder().decode(AuthResponse.self, from: Data("""
+        {"User": {"Id": "\(userID)", "Name": "tester"}, "AccessToken": "\(token)", "ServerId": "server"}
+        """.utf8))
+        let model = makeModel(
+            serverInfoFetcher: ServerInfoFetcher(transport: SameServerInfoTransport()),
+            passwordAuthenticator: { _, _, _ in .init(response: response, deviceID: deviceID) }
+        )
+        defer { model.stop() }
+        model.tapManualEntry()
+        model.manualURL = url
+        await model.validateManualURLAndAdvance()
+        model.passwordUsername = "tester"
+        await model.submitPassword()
+    }
+
     // MARK: - Servers found after the first render
 
     func testDiscoveredServerUpdatesTheWelcomeScreen() async throws {
@@ -154,8 +204,14 @@ final class OnboardingServerSelectionTests: XCTestCase {
     }
 
     @discardableResult
-    private func addServer(named name: String, url: String) throws -> ServerConfiguration {
-        let server = try ServerConfiguration(name: name, jellyfinURL: XCTUnwrap(URL(string: url)))
+    private func addServer(
+        named name: String,
+        url: String,
+        userID: String? = nil
+    ) throws -> ServerConfiguration {
+        let server = try ServerConfiguration(
+            name: name, jellyfinURL: XCTUnwrap(URL(string: url)), jellyfinUserID: userID
+        )
         appState.addServer(server)
         return server
     }
@@ -172,6 +228,7 @@ final class OnboardingServerSelectionTests: XCTestCase {
 
     private func makeModel(
         bonjour: BonjourDiscovery? = nil,
+        serverInfoFetcher: ServerInfoFetcher = ServerInfoFetcher(),
         quickConnectTransportFactory: @escaping OnboardingViewModel.QuickConnectTransportFactory = { _ in
             UnavailableQuickConnectTransport()
         },
@@ -181,6 +238,7 @@ final class OnboardingServerSelectionTests: XCTestCase {
             appState: appState,
             onboardingManager: OnboardingManager(),
             bonjour: bonjour,
+            serverInfoFetcher: serverInfoFetcher,
             quickConnectTransportFactory: quickConnectTransportFactory,
             passwordAuthenticator: passwordAuthenticator
         )
@@ -198,6 +256,12 @@ final class OnboardingServerSelectionTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Condition not met within \(timeout)s")
+    }
+}
+
+private struct SameServerInfoTransport: ServerInfoTransport {
+    func fetchPublicInfo(from _: URL) async throws -> Data {
+        Data(#"{"Id": "server", "ProductName": "Jellyfin Server", "ServerName": "Media"}"#.utf8)
     }
 }
 
