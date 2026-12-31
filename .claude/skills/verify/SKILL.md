@@ -52,6 +52,7 @@ It covers Settings grants/revocations, inactive sessions, and retirement during 
 It also covers delivery outcomes, generic wording, the request poll marker, and migration of a store written by the previous schema.
 For request polling changes, also run [the poller tests](../../../.github/skills/verify/scripts/request-tests.sh).
 They cover title lookup, retry of undelivered changes, shared and cancelled polls, and requests resolved before their first sighting.
+They also cover unknown request statuses and suppressed changes beside a deferred one.
 Keep poller fixtures free of media titles; Seerr's `GET /request` sends none.
 `NotificationClientTests/RequestPollServerTests` covers the app's own poller setup against a stubbed server and needs the simulator run below.
 Run `NotificationClientTests` and `AuthFeatureTests/RequestPollingSchedulingTests` on a disposable iOS simulator.
