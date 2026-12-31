@@ -358,9 +358,10 @@ public final class AppState: ObservableObject {
 
     /// Handle a server rejecting the stored credentials.
     ///
-    /// Clears only the rejected credential, keeps the configuration so the
-    /// onboarding flow can offer "Sign back in" for the same server, and
-    /// surfaces a message explaining why the app left the signed-in state.
+    /// Clears only the rejected credential and surfaces a message explaining
+    /// what stopped working. A rejected Jellyfin token also signs the user out,
+    /// but keeps the configuration so onboarding can offer "Sign back in" for
+    /// the same server. A rejected Jellyseerr key leaves the library usable.
     /// Events from a server other than the active one are ignored: a slow 401
     /// from the previous server must not sign the user out of the new one.
     public func handleSessionExpired(scope: AuthSessionEvent.Scope, serverURL: URL?) {
@@ -372,17 +373,16 @@ public final class AppState: ObservableObject {
         switch scope {
         case .jellyfin:
             KeychainManager.shared.deleteCredential(for: server.id, key: .jellyfinAccessToken)
+            // Even if the Keychain refused the delete, the stored credential is
+            // known to be rejected: never leave the user in a signed-in state that
+            // will fail on every request. Re-authenticating overwrites it.
+            isAuthenticated = false
         case .jellyseerr:
             KeychainManager.shared.deleteCredential(for: server.id, key: .jellyseerrAPIKey)
             clearJellyseerrPermissions()
         }
 
         credentialRevision = UUID()
-        updateAuthenticationState()
-        // Even if the Keychain refused the delete, the stored credential is
-        // known to be rejected: never leave the user in a signed-in state that
-        // will fail on every request. Re-authenticating overwrites it.
-        isAuthenticated = false
         objectWillChange.send()
 
         sessionExpiredMessage = switch scope {
