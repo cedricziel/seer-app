@@ -13,14 +13,8 @@ public final class KeychainManager: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: String] = [:]
 
-    public func getString(for key: KeychainKey) -> String? {
-        lock.withLock { values["\(key)"] }
-    }
-
-    @discardableResult
-    public func save(_ value: String, for key: KeychainKey) -> Bool {
-        lock.withLock { values["\(key)"] = value }
-        return true
+    public func deviceIDForNewLogin() -> String {
+        "fixture-device"
     }
 
     @discardableResult
