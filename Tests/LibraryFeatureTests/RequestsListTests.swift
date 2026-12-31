@@ -15,6 +15,51 @@ final class RequestsListTests: XCTestCase {
         XCTAssertTrue(state.canManageRequests)
     }
 
+    func testSilentRefreshKeepsEveryLoadedRow() async {
+        let api = PagedRequestService(count: 50)
+        let model = makeModel(api: api)
+        await model.loadRequests()
+        await model.loadMoreRequests()
+
+        await model.silentRefresh()
+        XCTAssertEqual(model.requests.map(\.id), Array(1 ... 40))
+
+        await model.loadMoreRequests()
+        XCTAssertEqual(model.requests.map(\.id), Array(1 ... 50))
+    }
+
+    func testRefreshAfterAFilterChangeStartsFromTheFirstPage() async {
+        let api = PagedRequestService(count: 50)
+        let model = makeModel(api: api)
+        await model.loadRequests()
+        await model.loadMoreRequests()
+
+        model.selectedFilter = .pending
+        await model.filterChanged()
+
+        XCTAssertEqual(model.requests.count, 20)
+    }
+
+    func testLaterRowsGetTheirTitles() async throws {
+        let model = makeModel(api: PagedRequestService(count: 30))
+        await model.loadRequests()
+        await model.loadMoreRequests()
+
+        let row = try XCTUnwrap(model.requests.last)
+        await waitUntil { model.displayTitle(for: row) == "Movie 30" }
+    }
+
+    func testMovieAndShowWithTheSameIDKeepTheirOwnTitles() async {
+        let api = PagedRequestService(count: 2)
+        api.tmdbID = { _ in 7 }
+        api.type = { $0 == 1 ? "movie" : "tv" }
+        let model = makeModel(api: api)
+
+        await model.loadRequests()
+
+        await waitUntil { model.requests.map { model.displayTitle(for: $0) } == ["Movie 7", "Show 7"] }
+    }
+
     // MARK: - Helpers
 
     private func makeModel(state: AppState = AppState(), api: PagedRequestService) -> RequestsViewModel {
