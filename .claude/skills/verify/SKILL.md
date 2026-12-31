@@ -57,6 +57,8 @@ Check navigation after What's New or PiP dismissal and after switching saved ser
 
 For onboarding persistence changes, run `AuthFeatureTests/OnboardingViewModelTests` on the dedicated simulator. Verify password and Quick Connect reauthentication preserve the saved UUID, settings, and server count while refreshing credentials. Manual and Bonjour onboarding must still create a new server. Keep SwiftData in memory and use test credentials.
 
+For sign-in, active-server, or session-expiry changes, run [scripts/account-state-tests.sh](scripts/account-state-tests.sh). It compiles the real `AppState`, onboarding view model, and their tests in a disposable macOS package with an in-memory Keychain, stubbed Jellyfin service, and in-memory SwiftData. Set `SEER_VERIFY_DIR` to a scratch directory to reuse build products between runs. It does not cover the real Keychain, iCloud sync, or SwiftUI integration. Keep tests that save logins in `AuthFeatureTests`: `SeerCoreTests` has no host app, so its Keychain writes fail in CI although this script passes.
+
 For offline library initialization changes, run the hosted `LibraryFeatureTests/LibraryOfflineInitializationTests` suite on a disposable simulator with `-parallel-testing-enabled NO`. It uses an in-memory SwiftData store, fixed offline connectivity, temporary server credentials, and a URL protocol trap that rejects fixture-server requests. It covers home, independent library/recently-added grids, offline filters and sorting, movie metadata, and series seasons/episodes isolated between server accounts. Use an empty `Config/Secrets.xcconfig` in a temporary source snapshot. Do not copy production secrets.
 
 Check these journeys on an isolated simulator:
