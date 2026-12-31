@@ -51,7 +51,7 @@ public final class PiPPlaybackManager {
     /// Invoked when the user closes the PiP window outside of a restoration
     /// (the "X" button). Lets the owning view model stop playback and
     /// progress reporting, since no view is around to do it.
-    private var onPiPClosed: (@MainActor () -> Void)?
+    private var onPiPClosed: (@MainActor () -> Task<Void, Never>?)?
 
     /// Image URL for the current item's artwork (used for Now Playing info)
     private var artworkURL: URL?
@@ -176,7 +176,7 @@ public final class PiPPlaybackManager {
             item: MediaItem,
             controller: AVPlayerViewController,
             delegate: any AVPlayerViewControllerDelegate,
-            onClosed: (@MainActor () -> Void)? = nil
+            onClosed: (@MainActor () -> Task<Void, Never>?)? = nil
         ) {
             print("[PiPManager] pipDidStart - storing delegate to prevent deallocation")
             pipPlayer = player
@@ -199,14 +199,13 @@ public final class PiPPlaybackManager {
             isPiPActive = false
             return
         }
-
         print("[PiPManager] pipDidStop - closing (not restoring)")
         // The user dismissed the PiP window. Nothing else owns the player any
         // more, so stop it here and let the view model finish its reporting.
         pipPlayer?.pause()
         let closed = onPiPClosed
         clearPlayer()
-        closed?()
+        _ = closed?()
     }
 
     /// Marks the start of a restoration flow without doing any UIKit presentation.
@@ -316,6 +315,26 @@ public final class PiPPlaybackManager {
         isRestoring = false
         shouldRestorePlayer = false
         restoreCompletionHandler = nil
+    }
+
+    /// Whether this player, not just any, belongs to the Picture in Picture session.
+    public func isInPictureInPicture(_ player: AVPlayer?) -> Bool {
+        guard let player, player === pipPlayer else { return false }
+        return isPiPActive || isRestoring
+    }
+
+    /// Stops the video held for Picture in Picture because another one is about to play.
+    /// - Returns: The pending stop report of the ended session.
+    @discardableResult
+    public func endSession() -> Task<Void, Never>? {
+        guard let pipPlayer else { return nil }
+        pipPlayer.pause()
+        let closed = onPiPClosed
+        #if canImport(UIKit)
+            pipController?.player = nil
+        #endif
+        clearPlayer()
+        return closed?()
     }
 
     // MARK: - Now Playing Info

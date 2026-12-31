@@ -170,6 +170,9 @@ public final class VideoPlayerViewModel {
     /// Load the media and prepare for playback
     func loadMedia(startPositionTicks: Int64 = 0) async {
         let generation = loadGeneration
+        // Only one video plays: report one still in Picture in Picture as stopped first.
+        await PiPPlaybackManager.shared.endSession()?.waitBriefly()
+        guard isCurrentLoad(generation) else { return }
         setupAudioSession()
         isBuffering = true
         errorMessage = nil
@@ -420,16 +423,18 @@ public final class VideoPlayerViewModel {
     }
 
     /// Stop playback and clean up. Safe to call more than once.
-    func stop() {
-        guard !isStopped else { return }
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
+        guard !isStopped else { return nil }
         isStopped = true
         loadGeneration += 1
         loadTask?.cancel()
         loadTask = nil
-        reportPlaybackStopped()
+        let stopReport = reportPlaybackStopped()
         stopProgressReporting()
         controlsHideTask?.cancel()
         teardownPlayer()
+        return stopReport
     }
 
     /// Detach observers from the current player and release it. Called before

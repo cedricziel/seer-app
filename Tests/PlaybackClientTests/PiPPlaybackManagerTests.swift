@@ -130,6 +130,41 @@ final class PiPPlaybackManagerTests: XCTestCase {
         XCTAssertEqual(player.playCalls, 0)
     }
 
+    // MARK: - One Video At A Time
+
+    func testIsInPictureInPicture_isTrueOnlyForTheHandedOffPlayer() {
+        let player = AVPlayer()
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate
+        )
+
+        XCTAssertTrue(sut.isInPictureInPicture(player))
+        XCTAssertFalse(sut.isInPictureInPicture(AVPlayer()))
+        XCTAssertFalse(sut.isInPictureInPicture(nil))
+    }
+
+    func testEndSessionStopsTheVideoInPictureInPicture() {
+        let player = RestorationPlayer(status: .playing)
+        let controller = AVPlayerViewController()
+        controller.player = player
+        var closed = false
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(), controller: controller, delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+
+        sut.endSession()
+
+        XCTAssertTrue(closed)
+        XCTAssertNil(controller.player, "Detaching the player closes the Picture in Picture window")
+        XCTAssertNil(sut.pipPlayer)
+        XCTAssertFalse(sut.isPiPActive)
+    }
+
     // MARK: - Restore UI Flow Tests
 
     func testRequestRestoreUI_withController_setsIsRestoring() {
