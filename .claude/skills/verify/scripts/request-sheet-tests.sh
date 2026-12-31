@@ -33,6 +33,7 @@ for path in Features/Discover/SharedRequestOptionsSheet.swift Features/Search/Re
 done
 cp "$repo/Features/Discover/RequestSeasonSelection.swift" "$work/App/"
 cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/SearchResult.swift" "$work/Client/"
+cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/MediaRequest.swift" "$work/Client/"
 # TV details require only this genre type in the fixture module.
 sed -n '/^public struct TVDetails:/,/^\/\/ MARK: - Discover Models/p' "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/JellyseerrService.swift" > "$work/Client/TVDetails.swift"
 cat > "$work/Client/Genre.swift" <<'SWIFT'

@@ -33,18 +33,22 @@ public struct SearchResult: Identifiable, Codable, Sendable, Hashable {
         public let status: MediaStatus?
         public let requests: [MediaRequest]?
 
-        public enum MediaStatus: Int, Codable, Sendable {
-            case unknown = 1
-            case pending = 2
-            case processing = 3
-            case partiallyAvailable = 4
-            case available = 5
-        }
+        public typealias MediaStatus = JellyseerrClient.MediaRequest.MediaAvailabilityStatus
 
         public struct MediaRequest: Codable, Sendable, Hashable {
             public let id: Int
             public let status: Int
         }
+    }
+
+    /// Whether the server refuses requests for this media
+    public var isBlocklisted: Bool {
+        mediaInfo?.status == .blocklisted
+    }
+
+    /// Whether to offer a request action
+    public var isRequestable: Bool {
+        !isAvailable && !hasPendingRequest && !isBlocklisted
     }
 
     /// Selects a requestable result, requiring the supplied media type when present.
@@ -90,10 +94,47 @@ public struct SearchResult: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public extension SearchResult.MediaInfo {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(Int.self, forKey: .id)
+        tmdbId = try container.decodeIfPresent(Int.self, forKey: .tmdbId)
+        tvdbId = try container.decodeIfPresent(Int.self, forKey: .tvdbId)
+        let isOverseerr = try decoder.isOverseerrMedia
+        status = try container.decodeIfPresent(Int.self, forKey: .status)
+            .map { MediaStatus(serverValue: $0, isOverseerr: isOverseerr) }
+        requests = try container.decodeIfPresent([MediaRequest].self, forKey: .requests)
+    }
+}
+
 /// Response wrapper for search endpoint
 public struct SearchResponse: Codable, Sendable {
     public let page: Int
     public let totalPages: Int
     public let totalResults: Int
     public let results: [SearchResult]
+}
+
+public extension SearchResponse {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        page = try container.decode(Int.self, forKey: .page)
+        totalPages = try container.decode(Int.self, forKey: .totalPages)
+        totalResults = try container.decode(Int.self, forKey: .totalResults)
+        results = try container.decode([KnownTypeResult].self, forKey: .results).compactMap(\.result)
+    }
+}
+
+/// Skips media types this app does not know, such as collections.
+private struct KnownTypeResult: Decodable {
+    let result: SearchResult?
+
+    private enum CodingKeys: CodingKey {
+        case mediaType
+    }
+
+    init(from decoder: Decoder) throws {
+        let type = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .mediaType)
+        result = SearchResult.MediaType(rawValue: type) == nil ? nil : try SearchResult(from: decoder)
+    }
 }

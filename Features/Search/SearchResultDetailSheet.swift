@@ -70,7 +70,7 @@ struct SearchResultDetailSheet: View {
                     Spacer()
 
                     // Request Button
-                    if !result.isAvailable, !result.hasPendingRequest {
+                    if result.isRequestable {
                         Button(action: onRequest) {
                             HStack {
                                 if isRequesting {
@@ -95,6 +95,13 @@ struct SearchResultDetailSheet: View {
                             .padding()
                             .background(Color.green.opacity(0.15))
                             .foregroundStyle(.green)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    } else if result.isBlocklisted {
+                        Label("Blocklisted", systemImage: "nosign")
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.red.opacity(0.15))
+                            .foregroundStyle(.red)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {
                         Label("Already Requested", systemImage: "clock")

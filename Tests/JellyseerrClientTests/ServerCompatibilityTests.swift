@@ -26,7 +26,63 @@ final class ServerCompatibilityTests: XCTestCase {
         }
     }
 
+    // MARK: - Media statuses
+
+    func testOneUnexpectedStatusOrTypeKeepsTheRestOfThePage() async throws {
+        StubServer.body = page("""
+        {"id":1,"mediaType":"movie","mediaInfo":{"status":6,"jellyfinMediaId":null}},
+        {"id":2,"mediaType":"tv","mediaInfo":{"status":7,"jellyfinMediaId":null}},
+        {"id":3,"mediaType":"movie","mediaInfo":{"status":99,"jellyfinMediaId":null}},
+        {"id":4,"mediaType":"collection","title":"A collection"},
+        {"id":5,"mediaType":"something-new"},
+        {"id":6,"mediaType":"person","name":"Somebody"}
+        """)
+
+        let results = try await makeService().search(query: "x").results
+
+        XCTAssertEqual(results.map(\.id), [1, 2, 3, 6])
+        XCTAssertEqual(results.map { $0.mediaInfo?.status }, [.blocklisted, .deleted, .unknown, nil])
+    }
+
+    func testSixMeansDeletedOnOverseerr() throws {
+        let info = try decode(SearchResult.MediaInfo.self, #"{"status":6,"status4k":1}"#)
+        XCTAssertEqual(info.status, .deleted)
+    }
+
+    func testRequestListMediaUsesTheSameStatusNumbers() throws {
+        let seerr = try decode(
+            MediaRequest.MediaDetails.self, #"{"id":1,"status":6,"jellyfinMediaId":"abc"}"#
+        )
+        let overseerr = try decode(MediaRequest.MediaDetails.self, #"{"id":1,"status":6}"#)
+        let deleted = try decode(
+            MediaRequest.MediaDetails.self, #"{"id":1,"status":7,"jellyfinMediaId":null}"#
+        )
+
+        XCTAssertEqual(seerr.availabilityStatus, .blocklisted)
+        XCTAssertEqual(overseerr.availabilityStatus, .deleted)
+        XCTAssertEqual(deleted.availabilityStatus, .deleted)
+    }
+
+    func testDeletedTitleIsRequestableAndBlocklistedTitleIsNot() async throws {
+        StubServer.body = page("""
+        {"id":1,"mediaType":"movie","mediaInfo":{"status":6,"jellyfinMediaId":null}},
+        {"id":2,"mediaType":"movie","mediaInfo":{"status":7,"jellyfinMediaId":null}}
+        """)
+
+        let results = try await makeService().search(query: "x").results
+
+        XCTAssertEqual(results.map(\.isRequestable), [false, true])
+    }
+
     // MARK: - Helpers
+
+    private func page(_ results: String) -> String {
+        #"{"page":1,"totalPages":1,"totalResults":9,"results":["# + results + "]}"
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
+    }
 
     private func makeService() throws -> JellyseerrService {
         let configuration = URLSessionConfiguration.ephemeral
