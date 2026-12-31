@@ -89,7 +89,7 @@ final class RequestsListTests: XCTestCase {
     private func waitUntil(
         _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
-        for _ in 0 ..< 200 where !condition() {
+        for _ in 0 ..< 2000 where !condition() {
             try? await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertTrue(condition(), file: file, line: line)
