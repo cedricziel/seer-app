@@ -8,8 +8,7 @@ mode=${3:-after}
 filter=${4:-}
 set --
 if [ "$filter" = stale ]; then
- set -- -only-testing:SheetTests/SheetTests/testDiscoverStaleDetails \
-  -only-testing:SheetTests/SheetTests/testSearchStaleDetails
+ set -- -only-testing:SheetTests/SheetTests/testDiscoverStaleDetails
 elif [ -n "$filter" ]; then
  echo "Unknown test filter: $filter" >&2; exit 1
 fi
@@ -28,9 +27,8 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$work/App" "$work/Client" "$work/UI" "$work/Tests" "$evidence"
-for path in Features/Discover/SharedRequestOptionsSheet.swift Features/Search/RequestOptionsSheet.swift; do
- if [ "$mode" = before ]; then git -C "$repo" show "origin/main:$path" > "$work/App/$(basename "$path")"; else cp "$repo/$path" "$work/App/"; fi
-done
+path=Features/Discover/SharedRequestOptionsSheet.swift
+if [ "$mode" = before ]; then git -C "$repo" show "origin/main:$path" > "$work/App/$(basename "$path")"; else cp "$repo/$path" "$work/App/"; fi
 cp "$repo/Features/Discover/RequestSeasonSelection.swift" "$work/App/"
 cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/SearchResult.swift" "$work/Client/"
 cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/MediaRequest.swift" "$work/Client/"
@@ -89,23 +87,15 @@ struct Harness: App {
  var body: some Scene {
   WindowGroup {
    if submitted.isEmpty {
-    if ProcessInfo.processInfo.arguments.contains("search") {
-     RequestOptionsSheet(result: result, viewModel: provider, canRequest4K: true) { seasons, fourK in
-      submitted = "Submitted \(seasons?.description ?? "movie") 4K \(fourK)"
-     }
-    } else {
-     SharedRequestOptionsSheet(result: result, provider: provider, canRequest4K: true) { seasons, fourK in
-      submitted = "Submitted \(seasons?.description ?? "movie") 4K \(fourK)"
-     }
+    SharedRequestOptionsSheet(result: result, provider: provider, canRequest4K: true) { seasons, fourK in
+     submitted = "Submitted \(seasons?.description ?? "movie") 4K \(fourK)"
     }
    } else { Text(submitted) }
   }
  }
 }
 SWIFT
-if [ "$mode" = before ]; then
- echo 'extension SearchViewModel: RequestOptionsProvider {}' >> "$work/App/Harness.swift"
-fi
+echo 'extension SearchViewModel: RequestOptionsProvider {}' >> "$work/App/Harness.swift"
 cat > "$work/Tests/SheetTests.swift" <<'SWIFT'
 import XCTest
 final class SheetTests: XCTestCase {
@@ -157,15 +147,10 @@ final class SheetTests: XCTestCase {
   XCTAssertTrue(app.staticTexts["Submitted [1, 2] 4K false"].waitForExistence(timeout: 5))
  }
  @MainActor func testDiscoverStaleDetails() { checkStaleDetails("discover") }
- @MainActor func testSearchStaleDetails() { checkStaleDetails("search") }
  @MainActor func testDiscoverLoading() { checkLoading("discover") }
- @MainActor func testSearchLoading() { checkLoading("search") }
  @MainActor func testDiscoverRecovery() { checkRecovery("discover") }
- @MainActor func testSearchRecovery() { checkRecovery("search") }
  @MainActor func testDiscoverEmpty() { checkEmpty("discover") }
- @MainActor func testSearchEmpty() { checkEmpty("search") }
  @MainActor func testDiscoverMovie() { checkMovie("discover") }
- @MainActor func testSearchMovie() { checkMovie("search") }
  @MainActor func capture(_ name: String) {
   let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
  }

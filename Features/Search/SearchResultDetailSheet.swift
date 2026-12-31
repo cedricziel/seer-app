@@ -7,6 +7,8 @@ import SwiftUI
 struct SearchResultDetailSheet: View {
     let result: SearchResult
     var canRequest4K: Bool = false
+    /// Loaded details of a show, which tell whether any season is left.
+    var tvDetails: TVDetails?
     let onRequest: () -> Void
     let isRequesting: Bool
 
@@ -70,7 +72,7 @@ struct SearchResultDetailSheet: View {
                     Spacer()
 
                     // Request Button
-                    if result.isRequestable {
+                    if result.canRequest(allows4K: canRequest4K, details: tvDetails) {
                         Button(action: onRequest) {
                             HStack {
                                 if isRequesting {

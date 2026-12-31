@@ -43,14 +43,7 @@ private struct GenreBrowseContentView: View {
         @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
 
-    @State private var selectedResult: SearchResult?
-    @State private var isRequestingMedia: Bool = false
-    @State private var requestError: String?
-    @State private var showRequestSuccess: Bool = false
-
-    // Request options
-    @State private var showRequestOptions: Bool = false
-    @State private var requestOptionsResult: SearchResult?
+    @StateObject private var requests = RequestFlow()
 
     var body: some View {
         Group {
@@ -73,49 +66,7 @@ private struct GenreBrowseContentView: View {
         .task(id: appState.serviceConfigurationID) {
             await viewModel.loadInitial()
         }
-        .alert("Request Submitted", isPresented: $showRequestSuccess) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Your request has been submitted successfully.")
-        }
-        .alert("Request Failed", isPresented: .init(
-            get: { requestError != nil },
-            set: {
-                if !$0 {
-                    requestError = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(requestError ?? "An error occurred")
-        }
-        .sheet(item: $selectedResult) { result in
-            SearchResultDetailSheet(
-                result: result,
-                canRequest4K: viewModel.canRequest4K,
-                onRequest: {
-                    handleRequestAction(result)
-                },
-                isRequesting: isRequestingMedia
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showRequestOptions) {
-            if let result = requestOptionsResult {
-                SharedRequestOptionsSheet(
-                    result: result,
-                    provider: viewModel,
-                    canRequest4K: viewModel.canRequest4K,
-                    onSubmit: { seasons, is4k in
-                        Task {
-                            await requestMediaWithOptions(result, seasons: seasons, is4k: is4k)
-                        }
-                    }
-                )
-                .presentationDetents([.medium, .large])
-            }
-        }
+        .requestFlow(requests, provider: viewModel)
     }
 
     // MARK: - Results Grid
@@ -126,11 +77,12 @@ private struct GenreBrowseContentView: View {
                 ForEach(viewModel.results) { result in
                     SearchResultCard(
                         result: result,
-                        onViewDetails: { selectedResult = result },
-                        onRequest: { handleRequestAction(result) }
+                        canRequest4K: viewModel.canRequest4K(result),
+                        onViewDetails: { requests.detail = result },
+                        onRequest: { requests.request(result, using: viewModel) }
                     )
                     .onTapGesture {
-                        selectedResult = result
+                        requests.detail = result
                     }
                     .onAppear {
                         if result == viewModel.results.last {
@@ -149,71 +101,12 @@ private struct GenreBrowseContentView: View {
             }
         }
     }
-
-    // MARK: - Actions
-
-    private func handleRequestAction(_ result: SearchResult) {
-        // For TV shows, show options sheet for season selection
-        if result.mediaType == .tvShow {
-            viewModel.clearTVDetails()
-            requestOptionsResult = result
-            showRequestOptions = true
-            Task {
-                await viewModel.loadTVDetails(tmdbId: result.id)
-            }
-        } else {
-            // For movies, either show options if 4K is available, or request directly
-            if viewModel.canRequest4K {
-                requestOptionsResult = result
-                showRequestOptions = true
-            } else {
-                Task {
-                    await requestMedia(result)
-                }
-            }
-        }
-    }
-
-    private func requestMedia(_ result: SearchResult) async {
-        isRequestingMedia = true
-
-        do {
-            try await viewModel.requestMedia(result)
-            showRequestSuccess = true
-            selectedResult = nil
-        } catch {
-            requestError = error.localizedDescription
-        }
-
-        isRequestingMedia = false
-    }
-
-    private func requestMediaWithOptions(
-        _ result: SearchResult,
-        seasons: [Int]?,
-        is4k: Bool
-    ) async {
-        isRequestingMedia = true
-        showRequestOptions = false
-
-        do {
-            try await viewModel.requestMediaWithOptions(result, seasons: seasons, is4k: is4k)
-            showRequestSuccess = true
-            selectedResult = nil
-            requestOptionsResult = nil
-        } catch {
-            requestError = error.localizedDescription
-        }
-
-        isRequestingMedia = false
-        viewModel.clearTVDetails()
-    }
 }
 
 // MARK: - GenreBrowseViewModel
 
 @MainActor
-final class GenreBrowseViewModel: ObservableObject, RequestOptionsProvider {
+final class GenreBrowseViewModel: ObservableObject, RequestFlowProvider {
     private static let logger = Logger(subsystem: "com.seer.app", category: "GenreBrowseViewModel")
 
     // MARK: - Published Properties
@@ -394,8 +287,8 @@ final class GenreBrowseViewModel: ObservableObject, RequestOptionsProvider {
 
     // MARK: - Computed Properties
 
-    var canRequest4K: Bool {
-        appState.canRequest4K
+    var userPermissions: UserPermissions {
+        UserPermissions(rawValue: appState.jellyseerrUserPermissions)
     }
 
     var hasSeasons: Bool {

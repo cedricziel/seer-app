@@ -71,7 +71,7 @@ final class ServerCompatibilityTests: XCTestCase {
 
         let results = try await makeService().search(query: "x").results
 
-        XCTAssertEqual(results.map(\.isRequestable), [false, true])
+        XCTAssertEqual(results.map { $0.isRequestable(is4k: false) }, [false, true])
     }
 
     // MARK: - Trending

@@ -323,9 +323,8 @@ public final class SearchViewModel: ObservableObject {
         appState.jellyseerrServerURL != nil && appState.jellyseerrAPIKey != nil
     }
 
-    /// Whether the user can request 4K content
-    var canRequest4K: Bool {
-        appState.canRequest4K
+    var userPermissions: UserPermissions {
+        UserPermissions(rawValue: appState.jellyseerrUserPermissions)
     }
 
     /// Whether TV show has seasons available for selection

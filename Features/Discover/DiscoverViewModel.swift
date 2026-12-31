@@ -5,7 +5,7 @@ import SeerCore
 
 /// ViewModel for the Discover tab
 @MainActor
-public final class DiscoverViewModel: ObservableObject, RequestOptionsProvider {
+public final class DiscoverViewModel: ObservableObject, RequestFlowProvider {
     private static let logger = Logger(subsystem: "com.seer.app", category: "DiscoverViewModel")
 
     // MARK: - Published Properties
@@ -349,9 +349,8 @@ public final class DiscoverViewModel: ObservableObject, RequestOptionsProvider {
         appState.jellyseerrServerURL != nil && appState.jellyseerrAPIKey != nil
     }
 
-    /// Whether the user can request 4K content
-    var canRequest4K: Bool {
-        appState.canRequest4K
+    var userPermissions: UserPermissions {
+        UserPermissions(rawValue: appState.jellyseerrUserPermissions)
     }
 
     /// Whether TV show has seasons available for selection

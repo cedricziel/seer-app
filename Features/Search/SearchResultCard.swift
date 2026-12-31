@@ -6,6 +6,7 @@ import SwiftUI
 
 struct SearchResultCard: View {
     let result: SearchResult
+    var canRequest4K = false
     var onViewDetails: (() -> Void)?
     var onRequest: (() -> Void)?
 
@@ -65,7 +66,7 @@ struct SearchResultCard: View {
             }
         }
 
-        if result.isRequestable, let onRequest {
+        if result.canRequest(allows4K: canRequest4K), let onRequest {
             Button {
                 onRequest()
             } label: {

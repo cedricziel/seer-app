@@ -31,13 +31,46 @@ public struct SearchResult: Identifiable, Codable, Sendable, Hashable {
         public let tmdbId: Int?
         public let tvdbId: Int?
         public let status: MediaStatus?
+        public var status4k: MediaStatus?
         public let requests: [MediaRequest]?
+        /// Seasons of a show that the server tracks. Only the details endpoint sends them.
+        public var seasons: [Season]?
 
         public typealias MediaStatus = JellyseerrClient.MediaRequest.MediaAvailabilityStatus
 
         public struct MediaRequest: Codable, Sendable, Hashable {
             public let id: Int
             public let status: Int
+            public var is4k: Bool?
+            public var seasons: [RequestedSeason]?
+        }
+
+        public struct RequestedSeason: Codable, Sendable, Hashable {
+            public let seasonNumber: Int
+            public let status: Int
+        }
+
+        public struct Season: Codable, Sendable, Hashable {
+            public let seasonNumber: Int
+            public let status: MediaStatus?
+            public let status4k: MediaStatus?
+        }
+
+        /// Seasons the server does not accept another request for.
+        func coveredSeasons(is4k: Bool) -> Set<Int> {
+            // Declined (3) and completed (5) requests no longer hold their seasons.
+            let requested = (requests ?? [])
+                .filter { ($0.is4k ?? false) == is4k && $0.status != 3 && $0.status != 5 }
+                .flatMap { $0.seasons ?? [] }
+                .filter { $0.status != 5 }
+                .map(\.seasonNumber)
+            let tracked = (seasons ?? [])
+                .filter { season in
+                    let status = (is4k ? season.status4k : season.status) ?? .unknown
+                    return status != .unknown && status != .deleted
+                }
+                .map(\.seasonNumber)
+            return Set(requested + tracked)
         }
     }
 
@@ -46,9 +79,23 @@ public struct SearchResult: Identifiable, Codable, Sendable, Hashable {
         mediaInfo?.status == .blocklisted
     }
 
+    /// Whether this quality can still be requested. A pending or partly available show
+    /// may have further seasons, which only its details can tell.
+    public func isRequestable(is4k: Bool) -> Bool {
+        guard !isBlocklisted else { return false }
+        let status = (is4k ? mediaInfo?.status4k : mediaInfo?.status) ?? .unknown
+        return switch status {
+        case .unknown, .deleted: true
+        case .pending, .processing, .partiallyAvailable: mediaType == .tvShow
+        case .available, .blocklisted: false
+        }
+    }
+
     /// Whether to offer a request action
-    public var isRequestable: Bool {
-        !isAvailable && !hasPendingRequest && !isBlocklisted
+    public func canRequest(allows4K: Bool, details: TVDetails? = nil) -> Bool {
+        (allows4K ? [false, true] : [false]).contains { is4k in
+            isRequestable(is4k: is4k) && details?.hasNoOpenSeasons(is4k: is4k) != true
+        }
     }
 
     /// Selects a requestable result, requiring the supplied media type when present.
@@ -101,10 +148,44 @@ public extension SearchResult.MediaInfo {
         tmdbId = try container.decodeIfPresent(Int.self, forKey: .tmdbId)
         tvdbId = try container.decodeIfPresent(Int.self, forKey: .tvdbId)
         let isOverseerr = try decoder.isOverseerrMedia
-        status = try container.decodeIfPresent(Int.self, forKey: .status)
-            .map { MediaStatus(serverValue: $0, isOverseerr: isOverseerr) }
+        func mediaStatus(_ value: Int?) -> MediaStatus? {
+            value.map { MediaStatus(serverValue: $0, isOverseerr: isOverseerr) }
+        }
+        status = try mediaStatus(container.decodeIfPresent(Int.self, forKey: .status))
+        status4k = try mediaStatus(container.decodeIfPresent(Int.self, forKey: .status4k))
         requests = try container.decodeIfPresent([MediaRequest].self, forKey: .requests)
+        seasons = try container.decodeIfPresent([ServerSeason].self, forKey: .seasons)?.map {
+            Season(
+                seasonNumber: $0.seasonNumber,
+                status: mediaStatus($0.status),
+                status4k: mediaStatus($0.status4k)
+            )
+        }
     }
+}
+
+public extension TVDetails {
+    /// Regular seasons with episodes that can still be requested in this quality
+    func openSeasons(is4k: Bool) -> [Season] {
+        let covered = mediaInfo?.coveredSeasons(is4k: is4k) ?? []
+        return regularSeasons.filter { !covered.contains($0.seasonNumber) }
+    }
+
+    /// Whether every regular season is already covered. False when no seasons are known.
+    func hasNoOpenSeasons(is4k: Bool) -> Bool {
+        !regularSeasons.isEmpty && openSeasons(is4k: is4k).isEmpty
+    }
+
+    private var regularSeasons: [Season] {
+        (seasons ?? []).filter { $0.seasonNumber > 0 && $0.episodeCount != 0 }
+    }
+}
+
+/// A season as sent, before its status numbers are read for the server's flavour.
+private struct ServerSeason: Decodable {
+    let seasonNumber: Int
+    let status: Int?
+    let status4k: Int?
 }
 
 /// Response wrapper for search endpoint

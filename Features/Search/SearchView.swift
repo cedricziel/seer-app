@@ -3,6 +3,8 @@ import SeerCore
 import SeerUI
 import SwiftUI
 
+extension SearchViewModel: RequestFlowProvider {}
+
 struct SearchView: View {
     @EnvironmentObject private var appState: AppState
 
@@ -75,14 +77,7 @@ private struct SearchContentView: View {
     #endif
     @Binding var query: String
 
-    @State private var selectedResult: SearchResult?
-    @State private var isRequestingMedia: Bool = false
-    @State private var requestError: String?
-    @State private var showRequestSuccess: Bool = false
-
-    // Request options
-    @State private var showRequestOptions: Bool = false
-    @State private var requestOptionsResult: SearchResult?
+    @StateObject private var requests = RequestFlow()
 
     // Pending Request action waiting for Jellyseerr connect
     @State private var pendingRequestAfterConnect: SearchResult?
@@ -107,34 +102,7 @@ private struct SearchContentView: View {
             viewModel.searchQuery = query
             await viewModel.search()
         }
-        .alert("Request Submitted", isPresented: $showRequestSuccess) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Your request has been submitted successfully.")
-        }
-        .alert("Request Failed", isPresented: .init(
-            get: { requestError != nil },
-            set: {
-                if !$0 {
-                    requestError = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(requestError ?? "An error occurred")
-        }
-        .sheet(item: $selectedResult) { result in
-            SearchResultDetailSheet(
-                result: result,
-                canRequest4K: viewModel.canRequest4K,
-                onRequest: {
-                    handleRequestAction(result)
-                },
-                isRequesting: isRequestingMedia
-            )
-            .presentationDetents([.medium, .large])
-        }
+        .requestFlow(requests, provider: viewModel)
         .sheet(isPresented: $showJellyseerrConnectSheet) {
             JellyseerrConnectSheet(
                 connector: connectJellyseerr,
@@ -156,21 +124,6 @@ private struct SearchContentView: View {
                     pendingRequestAfterConnect = nil
                 }
             )
-        }
-        .sheet(isPresented: $showRequestOptions) {
-            if let result = requestOptionsResult {
-                RequestOptionsSheet(
-                    result: result,
-                    viewModel: viewModel,
-                    canRequest4K: viewModel.canRequest4K,
-                    onSubmit: { seasons, is4k in
-                        Task {
-                            await requestMediaWithOptions(result, seasons: seasons, is4k: is4k)
-                        }
-                    }
-                )
-                .presentationDetents([.medium, .large])
-            }
         }
         .onChange(of: appState.serviceConfigurationID) {
             viewModel.serverChanged()
@@ -317,11 +270,12 @@ private struct SearchContentView: View {
                 ForEach(viewModel.searchResults) { result in
                     SearchResultCard(
                         result: result,
-                        onViewDetails: { selectedResult = result },
+                        canRequest4K: viewModel.canRequest4K(result),
+                        onViewDetails: { requests.detail = result },
                         onRequest: { handleRequestAction(result) }
                     )
                     .onTapGesture {
-                        selectedResult = result
+                        requests.detail = result
                     }
                     .onAppear {
                         if result == viewModel.searchResults.last {
@@ -362,60 +316,7 @@ private struct SearchContentView: View {
             return
         }
 
-        // For TV shows, show options sheet for season selection
-        if result.mediaType == .tvShow {
-            viewModel.clearTVDetails()
-            requestOptionsResult = result
-            showRequestOptions = true
-            Task {
-                await viewModel.loadTVDetails(tmdbId: result.id)
-            }
-        } else {
-            // For movies, either show options if 4K is available, or request directly
-            if viewModel.canRequest4K {
-                requestOptionsResult = result
-                showRequestOptions = true
-            } else {
-                Task {
-                    await requestMedia(result)
-                }
-            }
-        }
-    }
-
-    private func requestMedia(_ result: SearchResult) async {
-        isRequestingMedia = true
-
-        do {
-            try await viewModel.requestMedia(result)
-            showRequestSuccess = true
-            selectedResult = nil
-        } catch {
-            requestError = error.localizedDescription
-        }
-
-        isRequestingMedia = false
-    }
-
-    private func requestMediaWithOptions(
-        _ result: SearchResult,
-        seasons: [Int]?,
-        is4k: Bool
-    ) async {
-        isRequestingMedia = true
-        showRequestOptions = false
-
-        do {
-            try await viewModel.requestMediaWithOptions(result, seasons: seasons, is4k: is4k)
-            showRequestSuccess = true
-            selectedResult = nil
-            requestOptionsResult = nil
-        } catch {
-            requestError = error.localizedDescription
-        }
-
-        isRequestingMedia = false
-        viewModel.clearTVDetails()
+        requests.request(result, using: viewModel)
     }
 }
 
