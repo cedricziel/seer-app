@@ -87,6 +87,9 @@ jobs:
         run: bundle exec fastlane test
         env:
           SIMULATOR: iPhone 17
+          # xcodebuild strips TEST_RUNNER_ and hands the rest to the test
+          # process. Failed snapshot renders are written here.
+          TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshot-failures
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
           FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "5"
 
@@ -95,9 +98,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: snapshot-failures
-          path: |
-            Tests/**/__Snapshots__/**/*.failure.png
-            Tests/**/__Snapshots__/**/*.diff.png
+          path: ${{ runner.temp }}/snapshot-failures
           if-no-files-found: ignore
           retention-days: 14
 
