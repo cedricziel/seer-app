@@ -1,0 +1,233 @@
+import JellyfinClient
+import OfflineSync
+import os
+@testable import SeerApp
+import SeerCore
+import SwiftData
+import XCTest
+
+/// Overlapping library requests, against a server whose responses
+/// the test releases by hand.
+@MainActor
+final class LibraryLoadingTests: XCTestCase {
+    private var container: ModelContainer!
+    private var appState: AppState!
+    private var server: ServerConfiguration!
+    private var session: URLSession!
+    private var model: LibraryViewModel!
+
+    override func setUp() async throws {
+        LibraryLoadingStub.state.withLock { $0 = .init() }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LibraryLoadingStub.self]
+        session = URLSession(configuration: configuration)
+        let schema = Schema([
+            ServerConfiguration.self, CachedLibrary.self, CachedMediaItem.self,
+            CachedUserProgress.self, CachedRequest.self
+        ])
+        container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
+        )
+        server = try ServerConfiguration(
+            name: "Test", jellyfinURL: XCTUnwrap(URL(string: "https://library-loading.invalid")),
+            jellyfinUserID: "test-user", isActive: true
+        )
+        container.mainContext.insert(server)
+        try container.mainContext.save()
+        KeychainManager.shared.saveCredential("test-token", for: server.id, key: .jellyfinAccessToken)
+        KeychainManager.shared.saveCredential("test-device", for: server.id, key: .jellyfinDeviceID)
+        appState = AppState()
+        appState.setModelContext(container.mainContext)
+        model = LibraryViewModel(appState: appState, session: session)
+    }
+
+    override func tearDown() async throws {
+        LibraryLoadingStub.releaseAll()
+        session.invalidateAndCancel()
+        KeychainManager.shared.deleteServerCredentials(for: server.id)
+        model = nil
+        appState = nil
+        server = nil
+        container = nil
+    }
+
+    // MARK: - Overlapping queries
+
+    func testEarlierFilterResponseNeverReplacesTheCurrentOne() async {
+        LibraryLoadingStub.hold("IsUnplayed")
+        LibraryLoadingStub.hold("IsFavorite")
+        model.watchStatusFilter = .unwatched
+        let earlier = Task { await model.filterChanged() }
+        await LibraryLoadingStub.waitForHeld(1)
+        model.watchStatusFilter = .favorites
+        let current = Task { await model.filterChanged() }
+        await LibraryLoadingStub.waitForHeld(2)
+
+        LibraryLoadingStub.release("IsUnplayed")
+        await earlier.value
+
+        XCTAssertEqual(model.mediaItems.map(\.id), [])
+        XCTAssertTrue(model.isLoading)
+        LibraryLoadingStub.release("IsFavorite")
+        await current.value
+        XCTAssertEqual(model.mediaItems.map(\.id), ["all-IsFavorite-DateCreated-0"])
+    }
+
+    func testEarlierLibraryResponseNeverReplacesTheCurrentOne() async throws {
+        LibraryLoadingStub.hold("first")
+        let first = try library("first")
+        let earlier = Task { await model.selectLibrary(first) }
+        await LibraryLoadingStub.waitForHeld(1)
+        try await model.selectLibrary(library("second"))
+
+        LibraryLoadingStub.release("first")
+        await earlier.value
+
+        XCTAssertEqual(model.mediaItems.map(\.id), ["second-all-DateCreated-0"])
+    }
+
+    func testEarlierPageNeverExtendsANewSort() async {
+        await model.filterChanged()
+        LibraryLoadingStub.hold("startIndex=50")
+        let page = Task { await model.loadMoreItems() }
+        await LibraryLoadingStub.waitForHeld(1)
+        model.sortOption = .name
+        await model.filterChanged()
+
+        LibraryLoadingStub.release("startIndex=50")
+        await page.value
+
+        XCTAssertEqual(model.mediaItems.map(\.id), ["all-all-SortName-0"])
+        XCTAssertFalse(model.isLoadingMore)
+        await model.loadMoreItems()
+        XCTAssertEqual(model.mediaItems.map(\.id), ["all-all-SortName-0", "all-all-SortName-50"])
+    }
+
+    func testNoFurtherPageIsRequestedWhileTheFirstIsLoading() async {
+        LibraryLoadingStub.hold("startIndex=0")
+        let first = Task { await model.filterChanged() }
+        await LibraryLoadingStub.waitForHeld(1)
+
+        await model.loadMoreItems()
+
+        XCTAssertEqual(LibraryLoadingStub.requests(containing: "startIndex=50"), 0)
+        LibraryLoadingStub.release("startIndex=0")
+        await first.value
+    }
+
+    func testFilterAndSortChangesDoNotRepeatTheCacheSync() async throws {
+        container.mainContext.insert(CachedLibrary(
+            id: "movies", serverConfigurationID: server.id, name: "Movies", collectionType: "movies"
+        ))
+        try container.mainContext.save()
+        model.setupOfflineSync(modelContext: container.mainContext, networkMonitor: NetworkMonitor(isConnected: true))
+
+        try await model.selectLibrary(library("movies"))
+        model.watchStatusFilter = .favorites
+        await model.filterChanged()
+        model.sortOption = .name
+        await model.filterChanged()
+
+        XCTAssertEqual(LibraryLoadingStub.requests(containing: "limit=500"), 1)
+    }
+
+    // MARK: - Helpers
+
+    private func library(_ id: String) throws -> Library {
+        try JSONDecoder().decode(Library.self, from: Data(#"{"Id":"\#(id)","Name":"\#(id)"}"#.utf8))
+    }
+}
+
+/// Item IDs encode the query as `[library]-filter-sort-startIndex`.
+private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
+    struct State {
+        var holding: [String] = []
+        var held: [LibraryLoadingStub] = []
+        var requests: [String] = []
+    }
+
+    static let state = OSAllocatedUnfairLock(initialState: State())
+
+    static func hold(_ fragment: String) {
+        state.withLock { $0.holding.append(fragment) }
+    }
+
+    static func requests(containing fragment: String) -> Int {
+        state.withLock { $0.requests.count { $0.contains(fragment) } }
+    }
+
+    static func waitForHeld(_ count: Int) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while state.withLock({ $0.held.count < count }) {
+            guard ContinuousClock.now < deadline else { return XCTFail("Expected \(count) held requests") }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    static func release(_ fragment: String) {
+        let released = state.withLock { state in
+            state.holding.removeAll { $0 == fragment }
+            let matches = state.held.filter { $0.matches(fragment) }
+            state.held.removeAll { $0.matches(fragment) }
+            return matches
+        }
+        released.forEach { $0.respond() }
+    }
+
+    static func releaseAll() {
+        let released = state.withLock { state in
+            defer { state = State() }
+            return state.held
+        }
+        released.forEach { $0.respond() }
+    }
+
+    override static func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let held = Self.state.withLock { state in
+            state.requests.append(request.url?.absoluteString ?? "")
+            // The cache sync (limit=500) is not the query under test.
+            guard query("limit") != "500", state.holding.contains(where: matches) else { return false }
+            state.held.append(self)
+            return true
+        }
+        if !held {
+            respond()
+        }
+    }
+
+    override func stopLoading() {}
+
+    private func matches(_ fragment: String) -> Bool {
+        request.url?.absoluteString.contains(fragment) == true
+    }
+
+    private func query(_ name: String) -> String? {
+        let items = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }
+        return items?.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
+    }
+
+    private func respond() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let id = [query("parentId") ?? "all", query("filters") ?? "all", query("sortBy"), query("startIndex")]
+            .compactMap(\.self).joined(separator: "-")
+        let item = #"{"Id":"\#(id)","Name":"\#(id)","Type":"Movie"}"#
+        let body = url.path.hasSuffix("/Items/Latest") ? "[\(item)]"
+            : #"{"Items":[\#(item)],"TotalRecordCount":100,"StartIndex":0}"#
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}

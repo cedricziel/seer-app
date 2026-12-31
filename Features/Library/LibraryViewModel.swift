@@ -119,6 +119,9 @@ public final class LibraryViewModel: ObservableObject {
     private var currentPage: Int = 0
     private let pageSize: Int = 50
     private var hasMoreItems: Bool = true
+    /// Identifies the grid's current query; responses to older ones are dropped.
+    private var queryID = UUID()
+    private var cachedLibraryID: String?
     private var loadTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var modelContext: ModelContext?
@@ -182,6 +185,8 @@ public final class LibraryViewModel: ObservableObject {
         errorMessage = nil
         currentPage = 0
         hasMoreItems = true
+        queryID = UUID()
+        cachedLibraryID = nil
     }
 
     var isOffline: Bool {
@@ -332,8 +337,7 @@ public final class LibraryViewModel: ObservableObject {
             serverChanged()
         }
         selectedLibrary = library
-        currentPage = 0
-        hasMoreItems = true
+        cachedLibraryID = nil
         mediaItems = []
         await loadCachedLibraryItems()
         await loadMediaItems()
@@ -378,42 +382,59 @@ public final class LibraryViewModel: ObservableObject {
     func loadMediaItems() async {
         guard let service = jellyfinService, !Task.isCancelled else { return }
         let configurationID = appState.serviceConfigurationID
-        guard networkMonitor?.isConnected ?? true else { isShowingCachedData = true; return }
+        let query = UUID()
+        queryID = query
+        currentPage = 0
+        hasMoreItems = false
+        isLoadingMore = false
+        guard networkMonitor?.isConnected ?? true else {
+            isShowingCachedData = true
+            isLoading = false
+            return
+        }
         isLoading = mediaItems.isEmpty
         errorMessage = nil
         do {
             let response = try await service.getItems(
                 parentID: selectedLibrary?.id, includeItemTypes: effectiveIncludeItemTypes,
                 sortBy: sortOption.jellyfinSortBy, sortOrder: sortOption.jellyfinSortOrder,
-                limit: pageSize, startIndex: currentPage * pageSize,
+                limit: pageSize, startIndex: 0,
                 filters: watchStatusFilter.jellyfinFilters
             )
-            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return }
+            guard query == queryID, configurationID == appState.serviceConfigurationID,
+                  !Task.isCancelled else { return }
             mediaItems = response.items
             hasMoreItems = mediaItems.count < response.totalRecordCount
             totalItemCount = selectedLibrary != nil ? response.totalRecordCount : nil
             isShowingCachedData = false
-            if let cfg = appState.activeServer, let lib = selectedLibrary, let ctx = modelContext {
-                let libraryID = lib.id
-                let serverID = cfg.id
-                let desc = FetchDescriptor<CachedLibrary>(predicate: #Predicate {
-                    $0.id == libraryID && $0.serverConfigurationID == serverID
-                })
-                if let cachedLib = try? ctx.fetch(desc).first {
-                    try? await mediaItemSyncService?.syncLibraryItems(
-                        library: cachedLib, serverConfig: cfg, service: service
-                    )
-                }
-            }
+            await cacheSelectedLibrary(using: service)
         } catch {
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard query == queryID, configurationID == appState.serviceConfigurationID else { return }
 
             if !Task.isCancelled, mediaItems.isEmpty {
                 errorMessage = error.localizedDescription
             }
         }
-        guard configurationID == appState.serviceConfigurationID else { return }
+        guard query == queryID, configurationID == appState.serviceConfigurationID else { return }
         isLoading = false
+    }
+
+    /// Syncs the selected library to the offline cache once per visit; the
+    /// cache does not depend on the grid's filter or sort.
+    private func cacheSelectedLibrary(using service: JellyfinService) async {
+        guard let cfg = appState.activeServer, let libraryID = selectedLibrary?.id,
+              libraryID != cachedLibraryID, let modelContext else { return }
+        let serverID = cfg.id
+        let descriptor = FetchDescriptor<CachedLibrary>(predicate: #Predicate {
+            $0.id == libraryID && $0.serverConfigurationID == serverID
+        })
+        guard let library = try? modelContext.fetch(descriptor).first else { return }
+        cachedLibraryID = libraryID
+        do {
+            try await mediaItemSyncService?.syncLibraryItems(library: library, serverConfig: cfg, service: service)
+        } catch {
+            cachedLibraryID = nil
+        }
     }
 
     func loadMoreItemsIfNeeded(currentItem: MediaItem) async {
@@ -425,6 +446,7 @@ public final class LibraryViewModel: ObservableObject {
         guard let service = jellyfinService, hasMoreItems, !isLoadingMore,
               networkMonitor?.isConnected ?? true, !Task.isCancelled else { return }
         let configurationID = appState.serviceConfigurationID
+        let query = queryID
         isLoadingMore = true
         currentPage += 1
         do {
@@ -434,26 +456,24 @@ public final class LibraryViewModel: ObservableObject {
                 limit: pageSize, startIndex: currentPage * pageSize,
                 filters: watchStatusFilter.jellyfinFilters
             )
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard query == queryID, configurationID == appState.serviceConfigurationID else { return }
             guard !Task.isCancelled else { currentPage -= 1; isLoadingMore = false; return }
             mediaItems.append(contentsOf: response.items)
             hasMoreItems = mediaItems.count < response.totalRecordCount
             totalItemCount = selectedLibrary != nil ? response.totalRecordCount : nil
         } catch {
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard query == queryID, configurationID == appState.serviceConfigurationID else { return }
 
             currentPage -= 1; if !Task
                 .isCancelled {
                 Self.logger.debug("Failed to load more items: \(error.localizedDescription)")
             }
         }
-        guard configurationID == appState.serviceConfigurationID else { return }
+        guard query == queryID, configurationID == appState.serviceConfigurationID else { return }
         isLoadingMore = false
     }
 
     func filterChanged() async {
-        currentPage = 0
-        hasMoreItems = true
         mediaItems = []
         await loadCachedLibraryItems()
         await loadMediaItems()
@@ -464,8 +484,7 @@ public final class LibraryViewModel: ObservableObject {
         refreshTask?.cancel()
         refreshTask = Task {
             guard !Task.isCancelled else { return }
-            currentPage = 0
-            hasMoreItems = true
+            cachedLibraryID = nil
             hasLoadedLatestItems = false
             hasLoadedContinueWatching = false
             await loadInitialData()
