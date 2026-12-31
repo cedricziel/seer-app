@@ -312,7 +312,7 @@ public final class SearchViewModel: ObservableObject {
         _ = try await service.createRequest(
             mediaType: result.mediaType,
             mediaId: result.id,
-            seasons: seasons,
+            seasons: seasons.map(RequestedSeasons.numbers),
             is4k: is4k
         )
     }
