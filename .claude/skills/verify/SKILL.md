@@ -35,6 +35,8 @@ For download notifications or background relaunch changes, also run
 waiting for finalization and its timeout, preferences on a cold launch, and awaited Retry and
 Cancel. They do not cover the launch wiring in `SeerApp.init` or a real background relaunch,
 which need a signed build on a device.
+`DownloadClientTests/DownloadRelaunchRecoveryTests` covers launch recovery running before a
+finished task's completion event arrives.
 
 For server URL resolution changes, run [scripts/server-url-tests.sh](scripts/server-url-tests.sh). It runs the real resolver, SwiftData configuration, and resolver tests in a disposable macOS package with stubbed Wi-Fi and reachability. It does not access app data, credentials, or live servers. This checks resolution and cache behavior; verify the browsing connection gate separately on an isolated simulator.
 
