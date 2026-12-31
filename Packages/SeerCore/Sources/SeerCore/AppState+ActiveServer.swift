@@ -42,6 +42,34 @@ extension AppState {
         updateAuthenticationState()
     }
 
+    /// Switches to the Focus filter's server and remembers the one to return to.
+    func pinServerForFocus(_ serverID: UUID) {
+        guard configuration(for: serverID) != nil, let currentID = activeServerID else { return }
+        let pin = activeServerStore.focusPin
+        // The system can run the filter again, or move straight from one Focus
+        // to another, while a server is pinned.
+        let previousID = pin?.pinnedServerID == currentID ? pin?.previousServerID : currentID
+        activeServerStore.focusPin = .init(
+            previousServerID: previousID ?? currentID,
+            pinnedServerID: serverID
+        )
+        if currentID != serverID {
+            switchServer(to: serverID)
+        }
+    }
+
+    /// Returns to the server used before the Focus, unless the user picked
+    /// another one while it was on.
+    func restoreServerAfterFocus() {
+        guard let pin = activeServerStore.focusPin else { return }
+        activeServerStore.focusPin = nil
+        let pinnedServerWasDeleted = configuration(for: pin.pinnedServerID) == nil
+        guard activeServerID == pin.pinnedServerID || pinnedServerWasDeleted,
+              activeServerID != pin.previousServerID
+        else { return }
+        switchServer(to: pin.previousServerID)
+    }
+
     func observeCloudImports() -> AnyCancellable {
         NotificationCenter.default
             .publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)

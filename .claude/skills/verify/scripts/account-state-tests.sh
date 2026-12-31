@@ -17,7 +17,7 @@ mkdir -p "$verify_dir/Sources/SeerCore" "$verify_dir/Sources/JellyfinClient" "$v
 cp -p "$core"/AppState*.swift "$core/JellyseerrPermissions.swift" "$core/Models/ServerConfiguration.swift" \
     "$core/Services/ServerURLResolver.swift" "$core/Services/ServerInfoFetcher.swift" \
     "$core/Services/AuthSessionEvent.swift" "$core/Services/ServerDeletionEvent.swift" \
-    "$core/Services/ActiveServerStore.swift" \
+    "$core/Services/ActiveServerStore.swift" "$core/AppIntents/SeerFocusFilter.swift" \
     "$core/AppIntents/ServerEntity.swift" "$core/AppIntents/ServerEntityQuery.swift" \
     "$core/AppIntents/AppIntentsContext.swift" \
     "$core/Utilities/WiFiNetworkStatus.swift" "$core/Onboarding/WelcomeStateResolver.swift" \
@@ -31,6 +31,7 @@ cp -p "$repo_root/Features/Auth/OnboardingViewModel.swift" \
     "$repo_root/App/SeerApp/Onboarding/OnboardingManager.swift" "$verify_dir/Sources/SeerApp/"
 cp -p "$repo_root/Tests/AuthFeatureTests/OnboardingViewModelTests.swift" \
     "$repo_root/Tests/AuthFeatureTests/OnboardingServerSelectionTests.swift" \
+    "$repo_root/Tests/SeerCoreTests/AppIntents/SeerFocusFilterTests.swift" \
     "$repo_root"/Tests/AuthFeatureTests/AppState*Tests.swift "$verify_dir/Tests/AccountTests/"
 cat > "$verify_dir/Package.swift" <<'SWIFT'
 // swift-tools-version: 6.2
