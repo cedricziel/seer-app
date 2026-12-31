@@ -4,6 +4,50 @@ import XCTest
 
 @MainActor
 final class JellyfinServiceSDKTests: XCTestCase {
+    func testLongSeasonReturnsEveryEpisodeOnce() async throws {
+        let server = SDKStubServer(status: 200, body: episodePage(0 ..< 100, total: 250))
+        server.enqueue(status: 200, body: episodePage(100 ..< 200, total: 250))
+        server.enqueue(status: 200, body: episodePage(200 ..< 250, total: 250))
+
+        let episodes = try await server.service().getEpisodes(seasonId: "season")
+
+        XCTAssertEqual(episodes.map(\.id), (0 ..< 250).map { "e\($0)" })
+        XCTAssertEqual(server.requests.map { query($0)["startIndex"] }, ["0", "100", "200"])
+    }
+
+    func testEpisodePagingStopsOnAnEmptyPage() async throws {
+        let server = SDKStubServer(status: 200, body: episodePage(0 ..< 100, total: 500))
+        server.enqueue(status: 200, body: episodePage(0 ..< 0, total: 500))
+
+        let episodes = try await server.service().getEpisodes(seasonId: "season")
+
+        XCTAssertEqual(episodes.count, 100)
+        XCTAssertEqual(server.requests.count, 2)
+    }
+
+    func testEpisodePagingStopsWhenTheServerRepeatsAPage() async throws {
+        let server = SDKStubServer(status: 200, body: episodePage(0 ..< 100, total: 500))
+
+        let episodes = try await server.service().getEpisodes(seasonId: "season")
+
+        XCTAssertEqual(episodes.count, 100)
+        XCTAssertEqual(server.requests.count, 2)
+    }
+
+    func testEpisodePagingContinuesPastATooSmallTotal() async throws {
+        let server = SDKStubServer(status: 200, body: episodePage(0 ..< 100, total: 0))
+        server.enqueue(status: 200, body: episodePage(100 ..< 150, total: 0))
+
+        let episodes = try await server.service().getEpisodes(seasonId: "season")
+
+        XCTAssertEqual(episodes.count, 150)
+    }
+
+    private func episodePage(_ range: Range<Int>, total: Int) -> String {
+        let items = range.map { #"{"Id":"e\#($0)","Name":"E","Type":"Episode"}"# }.joined(separator: ",")
+        return #"{"Items":[\#(items)],"TotalRecordCount":\#(total),"StartIndex":\#(range.lowerBound)}"#
+    }
+
     func testInjectedSessionConfigurationSurvivesAuthenticationAndCredentialRefresh() async throws {
         let server = SDKStubServer(status: 200, body: #"{"Items":[]}"#)
         server.enqueue(
