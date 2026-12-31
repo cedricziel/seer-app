@@ -142,7 +142,7 @@ final class RequestPollingSchedulingTests: XCTestCase {
     func testPollerReportsFetchFailure() async throws {
         let container = try ModelContainer(
             for: CachedRequestStatus.self, NotificationPreferences.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let poller = RequestStatusPoller(
             modelContainer: container,
