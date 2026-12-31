@@ -92,6 +92,28 @@ final class NotificationManagerTests: XCTestCase {
 
     #endif
 
+    func testForegroundPromptReturnsBeforeTheUserAnswers() async throws {
+        let center = InMemoryNotificationCenter(status: .notDetermined)
+        let manager = try makeManager(center: center)
+
+        let prompt = manager.promptForPermission()
+        XCTAssertEqual(center.authorizationRequests, 0)
+        await prompt.value
+
+        XCTAssertEqual(center.authorizationRequests, 1)
+        XCTAssertEqual(manager.authorizationStatus, .authorized)
+    }
+
+    func testForegroundPromptDoesNotAskAgainAfterAnAnswer() async throws {
+        let center = InMemoryNotificationCenter(status: .denied)
+        let manager = try makeManager(center: center)
+
+        await manager.promptForPermission().value
+
+        XCTAssertEqual(center.authorizationRequests, 0)
+        XCTAssertEqual(manager.authorizationStatus, .denied)
+    }
+
     private func makeManager(center: InMemoryNotificationCenter) throws -> NotificationManager {
         let configuration = ModelConfiguration(schema: notificationSchema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: notificationSchema, configurations: [configuration])

@@ -88,9 +88,17 @@ public final class NotificationManager: NSObject {
         }
     }
 
+    /// Asks for permission after something the user just did, without making
+    /// that action wait for the answer. Does nothing once the user has answered.
+    @discardableResult
+    public func promptForPermission() -> Task<Void, Never> {
+        Task { await requestPermissionIfNeeded() }
+    }
+
     @discardableResult
     func refreshAuthorization() async -> UNAuthorizationStatus {
         let status = await notificationCenter.authorizationStatus()
+        authorizationStatus = status
         isAuthorized = status == .authorized || status == .provisional
         return status
     }

@@ -1,4 +1,5 @@
 import JellyseerrClient
+import NotificationClient
 import SwiftUI
 
 /// What a results screen needs to request media
@@ -107,9 +108,15 @@ extension View {
 private struct RequestFlowPresentation<Provider: RequestFlowProvider>: ViewModifier {
     @ObservedObject var flow: RequestFlow
     @ObservedObject var provider: Provider
+    @Environment(NotificationManager.self) private var notificationManager: NotificationManager?
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: flow.showSuccess) { _, isShown in
+                if isShown {
+                    notificationManager?.promptForPermission()
+                }
+            }
             .alert("Request Submitted", isPresented: $flow.showSuccess) {
                 Button("OK", role: .cancel) {}
             } message: {
