@@ -8,8 +8,6 @@ struct DownloadSettingsView: View {
 
     @AppStorage(DownloadQuality.userDefaultsKey) private var downloadQuality: String = DownloadQuality.high.rawValue
     @AppStorage(DownloadManager.wifiOnlyUserDefaultsKey) private var wifiOnlyDownloads: Bool = true
-    @AppStorage("deleteWhenWatched") private var deleteWhenWatched: Bool = false
-    @AppStorage("maxStorageGB") private var maxStorageGB: Double = 0 // 0 = unlimited
 
     @State private var availableStorage: Int64 = 0
     @State private var usedStorage: Int64 = 0
@@ -60,40 +58,8 @@ struct DownloadSettingsView: View {
                         Text(ByteCountFormatter.string(fromByteCount: availableStorage, countStyle: .file))
                             .foregroundStyle(.secondary)
                     }
-
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text("Storage Limit")
-                            Spacer()
-                            Text(storageLimitText)
-                                .foregroundStyle(.secondary)
-                        }
-                        #if os(tvOS)
-                            Picker("Storage Limit", selection: $maxStorageGB) {
-                                ForEach(Array(stride(from: 0, through: 100, by: 5)), id: \.self) { limit in
-                                    Text(limit == 0 ? "Unlimited" : "\(limit) GB").tag(Double(limit))
-                                }
-                            }
-                        #else
-                            Slider(value: $maxStorageGB, in: 0 ... 100, step: 5) {
-                                Text("Storage Limit")
-                            }
-                            .accessibilityValue(storageLimitText)
-                        #endif
-                    }
                 } header: {
                     Text("Storage")
-                } footer: {
-                    Text("Set a maximum storage limit for downloads. Set to 0 for unlimited.")
-                }
-
-                // Cleanup Section
-                Section {
-                    Toggle("Delete When Watched", isOn: $deleteWhenWatched)
-                } header: {
-                    Text("Cleanup")
-                } footer: {
-                    Text("Automatically delete downloaded episodes after watching.")
                 }
 
                 // Auto-Download Section
@@ -141,10 +107,6 @@ struct DownloadSettingsView: View {
                     await downloadManager?.setWiFiOnlyEnabled(wifiOnlyDownloads)
                 }
         }
-    }
-
-    private var storageLimitText: String {
-        maxStorageGB == 0 ? "Unlimited" : "\(Int(maxStorageGB)) GB"
     }
 
     private func loadStorageInfo() async {
