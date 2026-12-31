@@ -27,19 +27,35 @@ public final class MediaItemSyncService {
         serverConfig: ServerConfiguration,
         service: JellyfinService
     ) async throws {
-        let response = try await service.getItems(
-            parentID: library.id,
-            includeItemTypes: nil,
-            limit: maxItemsPerLibrary,
-            startIndex: 0
-        )
+        for types in itemTypeQueries(for: library.collectionType) {
+            let response = try await service.getItems(
+                parentID: library.id,
+                includeItemTypes: types,
+                limit: maxItemsPerLibrary,
+                startIndex: 0
+            )
+            try await syncItems(
+                response.items,
+                serverConfig: serverConfig,
+                library: library,
+                listedTypes: types,
+                isCompleteList: response.items.count == response.totalRecordCount
+            )
+        }
+    }
 
-        let serverItems = response.items
-        try await syncItems(
-            serverItems,
-            serverConfig: serverConfig,
-            library: library
-        )
+    /// Item types to request for a library; `nil` means every type.
+    ///
+    /// Episodes sort before series, so an unfiltered request can fill the page
+    /// without returning a single series.
+    private func itemTypeQueries(for collectionType: String?) -> [[MediaItem.MediaType]?] {
+        switch collectionType.flatMap(Library.CollectionType.init(rawValue:)) {
+        case .movies: [[.movie]]
+        case .tvshows: [[.series]]
+        // Mixed libraries report no type.
+        case nil, .unknown: [[.movie, .series], nil]
+        default: [nil]
+        }
     }
 
     /// Syncs continue watching items
@@ -232,7 +248,9 @@ public final class MediaItemSyncService {
     func syncItems(
         _ serverItems: [MediaItem],
         serverConfig: ServerConfiguration,
-        library: CachedLibrary?
+        library: CachedLibrary?,
+        listedTypes: [MediaItem.MediaType]? = nil,
+        isCompleteList: Bool = true
     ) async throws {
         let configID = serverConfig.id
 
@@ -282,14 +300,17 @@ public final class MediaItemSyncService {
             }
         }
 
-        // Remove items from this library that no longer exist on server
-        if let library {
+        // Remove items from this library that no longer exist on server. Only a
+        // complete list proves that, and only for the types it was asked for.
+        if let library, isCompleteList {
             let libId = library.id
             let libraryDescriptor = FetchDescriptor<CachedMediaItem>(
                 predicate: #Predicate { $0.serverConfigurationID == configID && $0.libraryId == libId }
             )
+            let listed = listedTypes.map { Set($0.map(\.rawValue)) }
             let libraryItems = try modelContext.fetch(libraryDescriptor)
-            for existing in libraryItems where !serverIds.contains(existing.id) {
+            for existing in libraryItems
+                where !serverIds.contains(existing.id) && listed?.contains(existing.mediaType) != false {
                 modelContext.delete(existing)
             }
         }
