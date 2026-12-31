@@ -4,7 +4,7 @@ import Foundation
 import JellyfinClient
 import MediaPlayer
 import os
-import PlaybackClient
+@testable import PlaybackClient
 @testable import SeerApp
 import SeerCore
 import SwiftData
@@ -18,6 +18,7 @@ final class PlaybackSessionTests: XCTestCase {
     private var state: AppState!
     private var server: ServerConfiguration!
     private var model: VideoPlayerViewModel!
+    private var configuration: URLSessionConfiguration!
     private var media: URL!
 
     override func setUp() async throws {
@@ -40,12 +41,17 @@ final class PlaybackSessionTests: XCTestCase {
         state.saveJellyfinCredentials(
             serverID: server.id, accessToken: "test-token", userID: "test-user", deviceID: "test-device"
         )
-        let configuration = URLSessionConfiguration.ephemeral
+        configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PlaybackServerStub.self]
-        model = VideoPlayerViewModel(
+        model = makeModel()
+    }
+
+    private func makeModel(audioSession: PlaybackAudioSession = .shared) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(
             item: MediaItem(id: "movie", name: "Movie", type: .movie),
             appState: state,
-            sessionConfiguration: configuration
+            sessionConfiguration: configuration,
+            audioSession: audioSession
         )
     }
 
@@ -113,6 +119,21 @@ final class PlaybackSessionTests: XCTestCase {
 
             try await waitUntil { PlaybackServerStub.requests(to: "PlaybackInfo").count == 2 && self.model.isReady }
             XCTAssertFalse(PiPPlaybackManager.shared.isInPictureInPicture(model.player))
+        }
+
+        func testTakingOverFromPictureInPictureKeepsTheAudioSessionActive() async throws {
+            var changes: [Bool] = []
+            let session = PlaybackAudioSession { changes.append($0) }
+            let first = makeModel(audioSession: session)
+            let second = makeModel(audioSession: session)
+            await first.loadMedia()
+            try startPictureInPicture(of: first)
+
+            await second.loadMedia()
+
+            XCTAssertFalse(changes.contains(false), "The session was released between the two videos")
+            second.stop()
+            XCTAssertEqual(changes.last, false, "The first video must have released the session")
         }
 
         private func startPictureInPicture(of model: VideoPlayerViewModel) throws {
