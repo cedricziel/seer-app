@@ -46,6 +46,10 @@ public final class KeychainManager: @unchecked Sendable {
         ServerCredentialKey.allCases.forEach { deleteCredential(for: serverID, key: $0) }
     }
 
+    public func deviceIDForNewLogin() -> String {
+        "fixture-local-device"
+    }
+
     @discardableResult
     public func save(_ value: String, for key: KeychainKey) -> Bool {
         lock.withLock { values[key.rawValue] = value }

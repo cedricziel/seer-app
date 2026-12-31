@@ -109,7 +109,7 @@ final class OnboardingViewModel: ObservableObject {
 
     @MainActor
     private static func defaultQuickConnectTransportFactory(_: URL) -> any QuickConnectTransport {
-        URLSessionQuickConnectTransport(deviceID: ClientIdentity.deviceID)
+        URLSessionQuickConnectTransport(deviceID: KeychainManager.shared.deviceIDForNewLogin())
     }
 
     @MainActor
@@ -523,16 +523,5 @@ final class OnboardingViewModel: ObservableObject {
             subtitle: suggestion.subtitle,
             symbolName: suggestion.symbolName
         )
-    }
-}
-
-private enum ClientIdentity {
-    static var deviceID: String {
-        if let stored = KeychainManager.shared.getString(for: .jellyfinDeviceID) {
-            return stored
-        }
-        let new = UUID().uuidString
-        KeychainManager.shared.save(new, for: .jellyfinDeviceID)
-        return new
     }
 }

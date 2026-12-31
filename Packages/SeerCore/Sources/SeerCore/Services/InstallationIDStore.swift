@@ -1,11 +1,17 @@
 import Foundation
 import Security
 
+/// A random ID kept in this device's Keychain only: never synced, and not
+/// carried to another device by a backup.
 struct InstallationIDStore {
+    private let service: String
+    private let account: String
     private let read: ([String: Any]) -> (OSStatus, Data?)
     private let add: ([String: Any]) -> OSStatus
 
     init(
+        service: String = "com.cedricziel.seer.telemetry",
+        account: String = "installation_id",
         read: @escaping ([String: Any]) -> (OSStatus, Data?) = { query in
             var result: CFTypeRef?
             let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -15,6 +21,8 @@ struct InstallationIDStore {
             SecItemAdd(item as CFDictionary, nil)
         }
     ) {
+        self.service = service
+        self.account = account
         self.read = read
         self.add = add
     }
@@ -22,8 +30,8 @@ struct InstallationIDStore {
     private var query: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.cedricziel.seer.telemetry",
-            kSecAttrAccount as String: "installation_id",
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: false
         ]
     }

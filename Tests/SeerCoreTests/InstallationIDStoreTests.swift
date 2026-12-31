@@ -29,6 +29,19 @@ final class InstallationIDStoreTests: XCTestCase {
         )
     }
 
+    func testStoresUseTheirOwnKeychainItem() {
+        var accounts: [String?] = []
+        let read: ([String: Any]) -> (OSStatus, Data?) = { query in
+            accounts.append(query[kSecAttrAccount as String] as? String)
+            return (errSecInteractionNotAllowed, nil)
+        }
+
+        _ = InstallationIDStore(read: read).existingID()
+        _ = InstallationIDStore(service: "service", account: "device", read: read).existingID()
+
+        XCTAssertEqual(accounts, ["installation_id", "device"])
+    }
+
     func testUnavailableKeychainDoesNotCreateAnID() {
         let keychain = InMemoryInstallationKeychain()
         keychain.readStatus = errSecInteractionNotAllowed
