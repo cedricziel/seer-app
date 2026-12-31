@@ -355,12 +355,12 @@ public final class MediaItemSyncService {
         let unsynced = try unsyncedItemIDs(serverConfigurationID: serverConfigurationID)
         let descriptor = FetchDescriptor<CachedMediaItem>(
             predicate: #Predicate {
-                $0.serverConfigurationID == serverConfigurationID && ($0.playbackPositionTicks ?? 0) > 0 &&
-                    ($0.mediaType == "Movie" || $0.mediaType == "Episode")
+                $0.serverConfigurationID == serverConfigurationID && ($0.playbackPositionTicks ?? 0) > 0
             }
         )
-        for item in try modelContext.fetch(descriptor)
-            where !listed.contains(item.id) && !unsynced.contains(item.id) {
+        let videoTypes: Set = ["Movie", "Episode"]
+        for item in try modelContext.fetch(descriptor) where videoTypes.contains(item.mediaType) {
+            guard !listed.contains(item.id), !unsynced.contains(item.id) else { continue }
             item.playbackPositionTicks = 0
         }
         try modelContext.save()
