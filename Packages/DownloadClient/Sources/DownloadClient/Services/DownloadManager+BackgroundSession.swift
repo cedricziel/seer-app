@@ -107,6 +107,8 @@ extension DownloadManager: BackgroundSessionDelegate {
     func finalizeDownload(downloadID: UUID, tempFileURL: URL) async {
         // Claim before the first suspension so a concurrent caller sees it
         guard !finalizingDownloadIDs.contains(downloadID) else { return }
+        // The size may only be in a sample that has not been written yet
+        let sampledSize = progressCoalescers[downloadID]?.totalBytes ?? 0
         clearProgressCoalescer(for: downloadID)
         finalizingDownloadIDs.insert(downloadID)
         defer { finalizingDownloadIDs.remove(downloadID) }
@@ -138,6 +140,7 @@ extension DownloadManager: BackgroundSessionDelegate {
             )
 
             let fileSize = try await storage.fileSize(relativePath: relativePath)
+            try await rejectIncompleteFile(download, at: relativePath, size: fileSize, sampledSize: sampledSize)
             try await store.updateProgress(
                 downloadID: downloadID, progress: 1, bytesDownloaded: fileSize, totalBytes: fileSize
             )
@@ -180,6 +183,23 @@ extension DownloadManager: BackgroundSessionDelegate {
                 serverID: download.serverID
             )
         }
+    }
+
+    /// With an announced size the transfer is already complete, so wrong runtime
+    /// metadata must not fail it; only an empty file is rejected then.
+    private func rejectIncompleteFile(
+        _ download: Download, at relativePath: String, size: Int64, sampledSize: Int64
+    ) async throws {
+        var isCutShort = false
+        if max(download.totalBytes, sampledSize) <= 0 {
+            let fileURL = await storage.fullURL(forRelativePath: relativePath)
+            isCutShort = await DownloadDurationCheck.isCutShort(
+                fileURL: fileURL, runTimeTicks: download.runTimeTicks
+            )
+        }
+        guard size == 0 || isCutShort else { return }
+        try await storage.deleteFile(relativePath: relativePath)
+        throw DownloadError.incompleteFile
     }
 
     /// Cancels the transfer a finished row still pointed at, so it cannot

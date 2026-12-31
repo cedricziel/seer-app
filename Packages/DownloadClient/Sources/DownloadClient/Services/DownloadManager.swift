@@ -526,6 +526,9 @@ public final class DownloadManager {
                 throw DownloadError.downloadFailed("No media source available")
             }
 
+            // The first source can be another version of the item, with its own runtime
+            try await store.updateRunTime(downloadID: downloadID, runTimeTicks: mediaSource.runTimeTicks)
+
             // Convert quality setting to StreamURLBuilder format
             let qualitySettings = convertQuality(download.quality)
 
@@ -621,6 +624,7 @@ public final class DownloadManager {
         case alreadyDownloaded
         case alreadyInQueue
         case downloadFailed(String)
+        case incompleteFile
         case insufficientStorage
 
         public var errorDescription: String? {
@@ -633,6 +637,8 @@ public final class DownloadManager {
                 "This item is already in the download queue"
             case let .downloadFailed(message):
                 "Download failed: \(message)"
+            case .incompleteFile:
+                "The download ended early and is incomplete. Try again."
             case .insufficientStorage:
                 "Insufficient storage space"
             }

@@ -25,7 +25,9 @@ For download changes, run `DownloadClientTests/DownloadRegressionTests` and
 `LibraryFeatureTests/EpisodeDownloadActionTests` on the disposable simulator.
 They cover episode retry and cancellation actions, unknown content lengths, and
 completed file sizes. `DownloadClientTests/DownloadNetworkPolicyTests` covers which network
-paths the WiFi-only setting allows. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
+paths the WiFi-only setting allows.
+`DownloadClientTests/DownloadCompletenessTests` covers rejecting transcodes that end early,
+using a small fragmented MP4 fixture. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
 storage. Do not instantiate the production background session in these fixtures.
 
 For download notifications or background relaunch changes, also run
