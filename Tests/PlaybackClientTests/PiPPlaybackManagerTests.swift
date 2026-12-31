@@ -130,6 +130,46 @@ final class PiPPlaybackManagerTests: XCTestCase {
         XCTAssertEqual(player.playCalls, 0)
     }
 
+    func testPipDidStop_afterCompletedRestore_keepsTheRestoredVideo() {
+        let player = AVPlayer()
+        var closed = false
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+        sut.beginRestoration()
+        sut.signalRestorationComplete()
+
+        // AVKit reports the stop after the restore completion handler ran.
+        sut.pipDidStop()
+
+        XCTAssertFalse(closed)
+        XCTAssertIdentical(sut.pipPlayer, player)
+    }
+
+    func testPipDidStop_afterFailedRestore_closesTheVideo() {
+        var closed = false
+        sut.pipDidStart(
+            player: AVPlayer(), item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+        // Fails here because a unit test has no window to present into.
+        sut.requestRestoreUI { _ in }
+
+        sut.pipDidStop()
+
+        XCTAssertTrue(closed)
+        XCTAssertNil(sut.pipPlayer)
+    }
+
     // MARK: - One Video At A Time
 
     func testIsInPictureInPicture_isTrueOnlyForTheHandedOffPlayer() {

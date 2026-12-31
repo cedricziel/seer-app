@@ -199,6 +199,9 @@ public final class PiPPlaybackManager {
             isPiPActive = false
             return
         }
+        // AVKit also reports a stop after a completed restore. That video stays.
+        guard isPiPActive else { return }
+
         print("[PiPManager] pipDidStop - closing (not restoring)")
         // The user dismissed the PiP window. Nothing else owns the player any
         // more, so stop it here and let the view model finish its reporting.
@@ -276,7 +279,10 @@ public final class PiPPlaybackManager {
     private func finishRestoration(success: Bool) {
         print("[PiPManager] finishRestoration - success: \(success)")
         isRestoring = false
-        isPiPActive = false
+        // After a failed restore the window still closes, which must stop the video.
+        if success {
+            isPiPActive = false
+        }
         shouldRestorePlayer = false
         restoreCompletionHandler = nil
         // Keep pipPlayer, pipItem, and pipController until explicitly cleared
