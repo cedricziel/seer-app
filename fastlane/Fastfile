@@ -42,8 +42,8 @@ lane :test do
     clean: false,
     output_directory: "fastlane/test_output",
     # Fail a test that stalls instead of holding the runner until the job
-    # limit. 120s is far above the slowest legitimate test in this suite.
-    xcargs: "-test-timeouts-enabled YES -default-test-execution-time-allowance 120"
+    # limit. The first screen drawn on a busy CI runner has taken 212s.
+    xcargs: "-test-timeouts-enabled YES -default-test-execution-time-allowance 300"
   )
 end
 
