@@ -15,8 +15,9 @@ import SeerCore
 final class SeerAppDelegate: NSObject {
     let notificationNavigation = NotificationNavigation()
 
-    /// Reference to the download manager (set by SeerApp)
-    weak var downloadManager: DownloadManager?
+    /// Owned here so background launches, which have no UI, keep them alive (set by SeerApp)
+    var downloadManager: DownloadManager?
+    var downloadNotificationService: DownloadNotificationService?
 
     /// Reference to the notification manager (set by SeerApp)
     var notificationManager: NotificationManager?

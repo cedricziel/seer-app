@@ -25,7 +25,6 @@ struct SeerApp: App {
     @StateObject private var flowmarkRouter = FlowmarkURLRouter()
     @State private var downloadManager: DownloadManager?
     @State private var notificationManager: NotificationManager?
-    @State private var downloadNotificationService: DownloadNotificationService?
     @State private var requestNotificationService: RequestNotificationService?
     @State private var requestStatusPoller: RequestStatusPoller?
     @State private var requestPollingTask: Task<Void, Never>?
@@ -112,9 +111,14 @@ struct SeerApp: App {
         // background URLSession delegate before iOS delivers any
         // `handleEventsForBackgroundURLSession` callbacks. A SwiftUI `.task`
         // never runs for a UI-less background relaunch, which previously meant
-        // completed downloads were dropped.
+        // completed downloads were dropped. For the same reason its notification
+        // delegate is wired here, before any finalization can run.
         do {
             let manager = try DownloadManager(modelContainer: downloadModelContainer)
+            let downloadNotifications = DownloadNotificationService(notificationManager: notifManager)
+            manager.notificationDelegate = downloadNotifications
+            appDelegate.downloadNotificationService = downloadNotifications
+            appDelegate.downloadManager = manager
             manager.configure(from: state)
             _downloadManager = State(initialValue: manager)
         } catch {
@@ -272,18 +276,8 @@ struct SeerApp: App {
         guard let notifManager = notificationManager else { return }
         appDelegate.notificationManager = notifManager
 
-        // Setup download notification service
-        let dlNotifService = DownloadNotificationService(notificationManager: notifManager)
-        downloadNotificationService = dlNotifService
-
         // Set app delegate as action delegate
         notifManager.actionDelegate = appDelegate
-
-        // Wire up the download manager created in `init`
-        if let manager = downloadManager {
-            manager.notificationDelegate = dlNotifService
-            appDelegate.downloadManager = manager
-        }
 
         // Install production implementations for the App Intent test
         // seams (RequestMediaIntent.submitter, SearchMediaIntent.
