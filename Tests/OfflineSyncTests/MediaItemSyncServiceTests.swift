@@ -116,6 +116,48 @@ final class MediaItemSyncServiceTests: XCTestCase {
         XCTAssertEqual(try cachedItems(id: "dup").count, 1)
     }
 
+    func testSync_keepsSeasonsAndEpisodesOfACollapsedDuplicate() async throws {
+        // Each row has its own child, so whichever row is dropped has one.
+        for suffix in ["a", "b"] {
+            let series = CachedMediaItem(
+                id: "series", serverConfigurationID: serverConfig.id, name: "Show", mediaType: "Series"
+            )
+            let season = CachedMediaItem(
+                id: "season", serverConfigurationID: serverConfig.id, name: "Season", mediaType: "Season"
+            )
+            let special = CachedMediaItem(
+                id: "special-\(suffix)", serverConfigurationID: serverConfig.id, name: "S", mediaType: "Season"
+            )
+            let episode = CachedMediaItem(
+                id: "episode-\(suffix)", serverConfigurationID: serverConfig.id, name: "E", mediaType: "Episode"
+            )
+            context.insert(series)
+            context.insert(season)
+            context.insert(special)
+            context.insert(episode)
+            special.parentSeries = series
+            episode.parentSeason = season
+        }
+        try context.save()
+
+        try await service.syncItems(
+            [
+                MediaItem(id: "series", name: "Show", type: .series),
+                MediaItem(id: "season", name: "Season", type: .season)
+            ],
+            serverConfig: serverConfig,
+            library: nil
+        )
+
+        let series = try XCTUnwrap(cachedItems(id: "series").first)
+        let season = try XCTUnwrap(cachedItems(id: "season").first)
+        XCTAssertEqual(try cachedItems(id: "series").count, 1)
+        XCTAssertEqual(try cachedItems(id: "season").count, 1)
+        XCTAssertEqual(Set((series.seasons ?? []).map(\.id)), ["special-a", "special-b"])
+        XCTAssertEqual(Set((season.episodes ?? []).map(\.id)), ["episode-a", "episode-b"])
+        XCTAssertEqual(try cachedItems().count, 6)
+    }
+
     func testLibrarySync_removesItemsNoLongerOnServer() async throws {
         let library = try makeLibrary()
         try await service.syncItems([movie("a"), movie("b")], serverConfig: serverConfig, library: library)

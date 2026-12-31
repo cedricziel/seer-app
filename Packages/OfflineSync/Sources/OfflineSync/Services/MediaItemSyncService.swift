@@ -258,10 +258,17 @@ public final class MediaItemSyncService {
         // drop the rest instead of trapping in `Dictionary(uniqueKeysWithValues:)`.
         var existingById: [String: CachedMediaItem] = [:]
         for item in matchingItems {
-            if existingById[item.id] == nil {
-                existingById[item.id] = item
-            } else {
+            if let kept = existingById[item.id] {
+                // Deleting a row cascades to its seasons and episodes.
+                for season in item.seasons ?? [] {
+                    season.parentSeries = kept
+                }
+                for episode in item.episodes ?? [] {
+                    episode.parentSeason = kept
+                }
                 modelContext.delete(item)
+            } else {
+                existingById[item.id] = item
             }
         }
 
