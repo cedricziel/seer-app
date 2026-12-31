@@ -206,6 +206,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
@@ -214,7 +215,11 @@ final class StreamURLBuilderTests: XCTestCase {
 
         XCTAssertNotNil(streamInfo)
         XCTAssertEqual(streamInfo?.type, .directPlay)
-        XCTAssertTrue(streamInfo?.url.absoluteString.contains("/stream") ?? false)
+        XCTAssertEqual(
+            streamInfo?.url.absoluteString,
+            "https://jellyfin.example.com/Videos/test-item-id/stream?static=true"
+                + "&mediaSourceId=test-media-source-id&api_key=test-access-token&DeviceId=test-device-id"
+        )
     }
 
     func testBuildStreamInfo_compatibleFormat_noDirectPlay_supportsDirectStream_returnsDirectStream() {
@@ -230,6 +235,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
@@ -253,6 +259,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
@@ -277,6 +284,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
@@ -306,6 +314,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
@@ -367,13 +376,14 @@ final class StreamURLBuilderTests: XCTestCase {
 
     func testBuildDirectPlayURL_usesCorrectFormat() {
         let directPlayURL = StreamURLBuilder.buildDirectPlayURL(
+            itemId: "item-456",
             mediaSourceId: "media-123",
             serverURL: serverURL
         )
 
         XCTAssertEqual(
             directPlayURL.absoluteString,
-            "https://jellyfin.example.com/Videos/media-123/stream"
+            "https://jellyfin.example.com/Videos/item-456/stream?static=true&mediaSourceId=media-123"
         )
     }
 
@@ -404,6 +414,7 @@ final class StreamURLBuilderTests: XCTestCase {
 
         let streamInfo = StreamURLBuilder.buildStreamInfo(
             from: mediaSource,
+            itemId: "test-item-id",
             playSessionId: "test-session",
             serverURL: serverURL,
             accessToken: accessToken,
