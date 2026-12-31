@@ -1,4 +1,4 @@
-Welcome to Flowmark Media — the native Jellyfin and Jellyseerr client for iPhone, iPad, and Apple TV.
+Welcome to Flowmark Media — the native Jellyfin and Jellyseerr client for iPhone, iPad, Mac, and Apple TV.
 
 This first release includes:
 • Stream and continue watching across your Jellyfin library
