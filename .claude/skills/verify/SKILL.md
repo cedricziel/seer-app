@@ -160,6 +160,8 @@ It compiles the real genre screen and both sheets with an in-memory service on a
 disposable simulator. It covers requesting a show and a 4K movie from the detail sheet,
 requesting a movie directly, a failed request that keeps the detail sheet open, and the
 card menu. It does not drive the Discover or Search screens, which share `RequestFlow`.
+Remaining seasons and 4K availability are covered by
+`JellyseerrClientTests/RemainingRequestTests`.
 For tvOS CloudKit releases, inspect the exported app entitlements and embedded provisioning profile. Both must include `aps-environment = production`; App Store Connect rejects CloudKit-enabled tvOS apps without it. Confirm upload validation in the release workflow.
 
 For library-grid recovery and selection accessibility, run

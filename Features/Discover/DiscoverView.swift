@@ -218,6 +218,7 @@ private struct DiscoverContentView: View {
         } label: {
             SearchResultCard(
                 result: result,
+                canRequest4K: viewModel.canRequest4K(result),
                 onViewDetails: { requests.detail = result },
                 onRequest: { requests.request(result, using: viewModel) }
             )

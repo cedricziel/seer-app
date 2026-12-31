@@ -76,7 +76,8 @@ public final class AppState: ObservableObject {
  public let serviceConfigurationID = UUID()
  public let jellyseerrServerURL = URL(string: "https://seerr.invalid")
  public let jellyseerrAPIKey: String? = "fixture"
- public var canRequest4K: Bool { ProcessInfo.processInfo.arguments.contains("4k") }
+ // Admin, or only the plain request permission.
+ public var jellyseerrUserPermissions: Int { ProcessInfo.processInfo.arguments.contains("4k") ? 2 : 32 }
  public init() {}
 }
 SWIFT

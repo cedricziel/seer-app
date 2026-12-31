@@ -270,6 +270,7 @@ private struct SearchContentView: View {
                 ForEach(viewModel.searchResults) { result in
                     SearchResultCard(
                         result: result,
+                        canRequest4K: viewModel.canRequest4K(result),
                         onViewDetails: { requests.detail = result },
                         onRequest: { handleRequestAction(result) }
                     )

@@ -36,6 +36,28 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
         provider.tvDetails?.id == result.id
     }
 
+    private var offersHD: Bool {
+        result.isRequestable(is4k: false)
+    }
+
+    private var offers4K: Bool {
+        canRequest4K && result.isRequestable(is4k: true)
+    }
+
+    private var is4K: Bool {
+        offers4K && (request4K || !offersHD)
+    }
+
+    private var openSeasons: [TVDetails.Season] {
+        openSeasons(is4k: is4K)
+    }
+
+    private func openSeasons(is4k: Bool) -> [TVDetails.Season] {
+        guard hasMatchingTVDetails else { return [] }
+        let open = Set(provider.tvDetails?.openSeasons(is4k: is4k).map(\.seasonNumber) ?? [])
+        return provider.availableSeasons.filter { open.contains($0.seasonNumber) }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -43,7 +65,7 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
                 if isTV {
                     seasonSelectionSection
                 }
-                if canRequest4K {
+                if offers4K {
                     fourKSection
                 }
             }
@@ -66,6 +88,13 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
             seasonSelection.update(availableSeasons: availableSeasonNumbers)
         }
         .onChange(of: availableSeasonNumbers) {
+            seasonSelection.update(availableSeasons: availableSeasonNumbers)
+        }
+        .onChange(of: request4K) {
+            // A choice only carries over if the other quality has the same open seasons.
+            let standard = openSeasons(is4k: false).map(\.seasonNumber)
+            guard standard != openSeasons(is4k: true).map(\.seasonNumber) else { return }
+            seasonSelection = RequestSeasonSelection()
             seasonSelection.update(availableSeasons: availableSeasonNumbers)
         }
     }
@@ -112,11 +141,13 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
                     ProgressView()
                     Text("Loading seasons...").foregroundStyle(.secondary)
                 }
-            } else if hasMatchingTVDetails, !provider.availableSeasons.isEmpty {
+            } else if !openSeasons.isEmpty {
                 selectAllButton
-                ForEach(provider.availableSeasons, id: \.seasonNumber) { season in
+                ForEach(openSeasons, id: \.seasonNumber) { season in
                     seasonButton(for: season)
                 }
+            } else if hasMatchingTVDetails, provider.tvDetails?.hasNoOpenSeasons(is4k: is4K) == true {
+                Text("All seasons are already requested").foregroundStyle(.secondary)
             } else {
                 if !hasMatchingTVDetails {
                     Text("Unable to load seasons").foregroundStyle(.secondary)
@@ -136,16 +167,16 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
 
     private var selectAllButton: some View {
         Button {
-            if seasonSelection.selected.count == provider.availableSeasons.count {
+            if seasonSelection.selected.count == openSeasons.count {
                 seasonSelection.selected.removeAll()
             } else {
-                seasonSelection.selected = Set(provider.availableSeasons.map(\.seasonNumber))
+                seasonSelection.selected = Set(openSeasons.map(\.seasonNumber))
             }
         } label: {
             HStack {
                 Text("Select All")
                 Spacer()
-                if seasonSelection.selected.count == provider.availableSeasons.count {
+                if seasonSelection.selected.count == openSeasons.count {
                     Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                 }
             }
@@ -176,9 +207,13 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
 
     private var fourKSection: some View {
         Section {
-            Toggle("Request in 4K", isOn: $request4K)
+            if offersHD {
+                Toggle("Request in 4K", isOn: $request4K)
+            } else {
+                Text("4K")
+            }
         } footer: {
-            Text("Request the 4K version if available")
+            Text(offersHD ? "Request the 4K version if available" : "Only the 4K version can still be requested")
         }
     }
 
@@ -193,8 +228,7 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
     }
 
     private var availableSeasonNumbers: [Int] {
-        guard hasMatchingTVDetails else { return [] }
-        return provider.availableSeasons.map(\.seasonNumber)
+        openSeasons.map(\.seasonNumber)
     }
 
     private var canSubmit: Bool {
@@ -208,6 +242,6 @@ struct SharedRequestOptionsSheet<Provider: RequestOptionsProvider>: View {
     private func submitRequest() {
         guard canSubmit else { return }
         let seasons: [Int]? = isTV ? seasonSelection.seasonsToSubmit(availableSeasons: availableSeasonNumbers) : nil
-        onSubmit(seasons, request4K)
+        onSubmit(seasons, is4K)
     }
 }

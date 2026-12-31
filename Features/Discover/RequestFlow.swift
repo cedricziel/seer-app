@@ -4,10 +4,17 @@ import SwiftUI
 /// What a results screen needs to request media
 @MainActor
 protocol RequestFlowProvider: RequestOptionsProvider {
-    var canRequest4K: Bool { get }
+    var userPermissions: UserPermissions { get }
     func clearTVDetails()
     func requestMedia(_ result: SearchResult) async throws
     func requestMediaWithOptions(_ result: SearchResult, seasons: [Int]?, is4k: Bool) async throws
+}
+
+extension RequestFlowProvider {
+    /// 4K permission is granted separately for movies and shows.
+    func canRequest4K(_ result: SearchResult) -> Bool {
+        result.mediaType == .tvShow ? userPermissions.canRequest4KTV : userPermissions.canRequest4KMovie
+    }
 }
 
 /// State of the detail sheet, options sheet and alerts on a screen that lists results
@@ -29,7 +36,7 @@ final class RequestFlow: ObservableObject {
     /// Shows the options for a show or a possible 4K request, and otherwise requests at once.
     func request(_ result: SearchResult, using provider: some RequestFlowProvider) {
         let isTV = result.mediaType == .tvShow
-        guard isTV || provider.canRequest4K else {
+        guard isTV || (provider.canRequest4K(result) && result.isRequestable(is4k: true)) else {
             Task { await perform { try await provider.requestMedia(result) } }
             return
         }
@@ -112,10 +119,17 @@ private struct RequestFlowPresentation<Provider: RequestFlowProvider>: ViewModif
             .sheet(item: $flow.detail, onDismiss: flow.detailDismissed) { result in
                 SearchResultDetailSheet(
                     result: result,
-                    canRequest4K: provider.canRequest4K,
+                    canRequest4K: provider.canRequest4K(result),
+                    tvDetails: provider.tvDetails?.id == result.id ? provider.tvDetails : nil,
                     onRequest: { flow.request(result, using: provider) },
                     isRequesting: flow.isRequesting
                 )
+                .task {
+                    // A tracked show may have no season left to request.
+                    if result.mediaType == .tvShow, result.mediaInfo != nil {
+                        await provider.loadTVDetails(tmdbId: result.id)
+                    }
+                }
                 .presentationDetents([.medium, .large])
                 .sheet(item: $flow.detailOptions) { optionsSheet(for: $0) }
                 .requestFailedAlert(flow, isActive: true)
@@ -127,7 +141,7 @@ private struct RequestFlowPresentation<Provider: RequestFlowProvider>: ViewModif
         SharedRequestOptionsSheet(
             result: result,
             provider: provider,
-            canRequest4K: provider.canRequest4K,
+            canRequest4K: provider.canRequest4K(result),
             onSubmit: { seasons, is4k in
                 Task { await flow.submit(result, seasons: seasons, is4k: is4k, using: provider) }
             }

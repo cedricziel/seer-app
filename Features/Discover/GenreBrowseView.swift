@@ -77,6 +77,7 @@ private struct GenreBrowseContentView: View {
                 ForEach(viewModel.results) { result in
                     SearchResultCard(
                         result: result,
+                        canRequest4K: viewModel.canRequest4K(result),
                         onViewDetails: { requests.detail = result },
                         onRequest: { requests.request(result, using: viewModel) }
                     )
@@ -286,8 +287,8 @@ final class GenreBrowseViewModel: ObservableObject, RequestFlowProvider {
 
     // MARK: - Computed Properties
 
-    var canRequest4K: Bool {
-        appState.canRequest4K
+    var userPermissions: UserPermissions {
+        UserPermissions(rawValue: appState.jellyseerrUserPermissions)
     }
 
     var hasSeasons: Bool {
