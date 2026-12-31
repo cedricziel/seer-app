@@ -1,6 +1,7 @@
 #!/bin/sh
-# Jellyfin client and offline sync tests in a disposable macOS package.
-# SwiftData stores are in memory and all requests hit URLProtocol fixtures.
+# Jellyfin client, offline sync and library view model tests in a disposable
+# macOS package. SwiftData stores are in memory, credentials are fixtures and
+# all requests hit URLProtocol fixtures.
 set -eu
 
 repo_root=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -8,9 +9,20 @@ verify_dir=$(mktemp -d "${TMPDIR:-/tmp}/seer-library-sync-tests.XXXXXX")
 trap 'rm -rf "$verify_dir"' EXIT HUP INT TERM
 
 core="$repo_root/Packages/SeerCore/Sources/SeerCore"
-mkdir -p "$verify_dir/Sources/SeerCore" "$verify_dir/Tests"
-cp "$core"/Models/*.swift "$core/KeychainManager.swift" "$core/Services/AuthSessionEvent.swift" \
+mkdir -p "$verify_dir/Sources/SeerCore" "$verify_dir/Sources/SeerApp" \
+    "$verify_dir/Tests/LibraryViewModelTests"
+cp "$core"/Models/*.swift "$core/Services/AuthSessionEvent.swift" \
+    "$repo_root/.claude/skills/verify/fixtures/LibraryDependencies.swift" \
     "$verify_dir/Sources/SeerCore/"
+cp "$repo_root/Features/Library/LibraryViewModel.swift" \
+    "$repo_root/Features/Library/SeriesDetailViewModel.swift" "$verify_dir/Sources/SeerApp/"
+{
+    echo "import JellyfinClient"
+    sed -n '/^enum LibraryGridDestination/,/^}/p' "$repo_root/Features/Library/LibraryGridView.swift"
+} > "$verify_dir/Sources/SeerApp/LibraryGridDestination.swift"
+cp "$repo_root/Tests/LibraryFeatureTests/LibraryLoadingTests.swift" \
+    "$repo_root/Tests/LibraryFeatureTests/SeriesLoadingTests.swift" \
+    "$verify_dir/Tests/LibraryViewModelTests/"
 cp -R "$repo_root/Packages/JellyfinClient/Sources/JellyfinClient" \
     "$repo_root/Packages/OfflineSync/Sources/OfflineSync" "$verify_dir/Sources/"
 cp -R "$repo_root/Tests/JellyfinClientTests" "$repo_root/Tests/OfflineSyncTests" "$verify_dir/Tests/"
@@ -36,7 +48,12 @@ let package = Package(
         .target(name: "JellyfinClient", dependencies: ["SeerCore"] + jellyfin),
         .target(name: "OfflineSync", dependencies: ["SeerCore", "JellyfinClient", "Kingfisher"]),
         .testTarget(name: "JellyfinClientTests", dependencies: ["JellyfinClient", "SeerCore"]),
-        .testTarget(name: "OfflineSyncTests", dependencies: ["OfflineSync", "JellyfinClient", "SeerCore"])
+        .testTarget(name: "OfflineSyncTests", dependencies: ["OfflineSync", "JellyfinClient", "SeerCore"]),
+        .target(name: "SeerApp", dependencies: ["SeerCore", "JellyfinClient", "OfflineSync"]),
+        .testTarget(
+            name: "LibraryViewModelTests",
+            dependencies: ["SeerApp", "OfflineSync", "JellyfinClient", "SeerCore"]
+        )
     ]
 )
 SWIFT
