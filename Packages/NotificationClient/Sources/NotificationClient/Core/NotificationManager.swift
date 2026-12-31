@@ -10,6 +10,9 @@ public final class NotificationManager: NSObject {
     /// Whether notifications are currently authorized
     public private(set) var isAuthorized: Bool = false
 
+    /// System permission state. Nil until first read.
+    public private(set) var authorizationStatus: UNAuthorizationStatus?
+
     /// User's notification preferences
     public private(set) var preferences: NotificationPreferenceValues?
 

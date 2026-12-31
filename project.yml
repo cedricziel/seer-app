@@ -469,6 +469,7 @@ targets:
       - target: JellyseerrClient
       - target: OfflineSync
       - target: DownloadClient
+      - target: NotificationClient
       - target: PlaybackClient
       - target: SeerUI
       - package: SnapshotTesting
