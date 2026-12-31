@@ -5,7 +5,7 @@ import SeerCore
 
 /// ViewModel for the Discover tab
 @MainActor
-public final class DiscoverViewModel: ObservableObject, RequestOptionsProvider {
+public final class DiscoverViewModel: ObservableObject, RequestFlowProvider {
     private static let logger = Logger(subsystem: "com.seer.app", category: "DiscoverViewModel")
 
     // MARK: - Published Properties

@@ -153,6 +153,13 @@ seasons, 4K, movie submission, and rejection of a previous title's details. Pass
 Append `before` to run the same assertions against
 `origin/main`; loading and recovery assertions must fail before the fix. Review
 exported screenshots. The harness does not verify live service responses.
+
+For changes to where the detail and options sheets appear, run
+[the request flow harness](scripts/request-flow-tests.sh) with the same two arguments.
+It compiles the real genre screen and both sheets with an in-memory service on a
+disposable simulator. It covers requesting a show and a 4K movie from the detail sheet,
+requesting a movie directly, a failed request that keeps the detail sheet open, and the
+card menu. It does not drive the Discover or Search screens, which share `RequestFlow`.
 For tvOS CloudKit releases, inspect the exported app entitlements and embedded provisioning profile. Both must include `aps-environment = production`; App Store Connect rejects CloudKit-enabled tvOS apps without it. Confirm upload validation in the release workflow.
 
 For library-grid recovery and selection accessibility, run
