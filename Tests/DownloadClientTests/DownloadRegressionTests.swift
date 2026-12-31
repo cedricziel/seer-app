@@ -43,6 +43,41 @@ final class DownloadRegressionTests: XCTestCase {
         try FileManager.default.removeItem(at: directory)
     }
 
+    func testStoppingARunningDownloadPausesItAndKeepsTheRow() async throws {
+        let download = makeDownload()
+        download.state = .downloading
+        try await manager.store.insert(download)
+
+        try await manager.stopDownload(download.id)
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .paused)
+    }
+
+    func testStoppingAQueuedDownloadRemovesIt() async throws {
+        for state in [DownloadState.pending, .waitingForWiFi] {
+            let download = makeDownload()
+            download.state = state
+            try await manager.store.insert(download)
+
+            try await manager.stopDownload(download.id)
+
+            let saved = try await manager.store.fetchDownload(id: download.id)
+            XCTAssertNil(saved, "\(state)")
+        }
+    }
+
+    func testStoppingAFinishedDownloadLeavesItAlone() async throws {
+        let download = makeDownload()
+        download.state = .completed
+        try await manager.store.insert(download)
+
+        try await manager.stopDownload(download.id)
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .completed)
+    }
+
     func testCompletedUnknownLengthUsesActualFileBytes() async throws {
         let download = makeDownload()
         try await manager.store.insert(download)

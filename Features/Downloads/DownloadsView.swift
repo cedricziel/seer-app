@@ -473,19 +473,8 @@ struct DownloadRow: View {
 
     private func handleCancelAction() {
         Task {
-            switch download.state {
-            case .downloading:
-                await downloadFeedback.perform {
-                    try await manager.pauseDownload(download.id)
-                }
-            case .pending, .waitingForWiFi:
-                // Nothing is transferring yet: remove the queued item rather
-                // than leaving a row that can never progress.
-                await downloadFeedback.perform {
-                    try await manager.cancelDownload(download.id)
-                }
-            default:
-                break
+            await downloadFeedback.perform {
+                try await manager.stopDownload(download.id)
             }
         }
     }
