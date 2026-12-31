@@ -9,6 +9,12 @@ For Jellyfin SDK changes, run the `JellyfinClientTests` and `PlaybackClientTests
 
 For PiP restoration changes, run `.claude/skills/verify/scripts/pip-tests.sh SIMULATOR_RUNTIME_IDENTIFIER`. The script creates and deletes its own simulator and test project. It compiles the real manager and covers paused, buffering, and playing restoration plus artwork callback isolation without launching the app or loading media URLs.
 
+For player session changes such as retry and stop reports, run `LibraryFeatureTests/PlaybackSessionTests`
+and `LibraryFeatureTests/OfflinePlaybackProgressTests` through required CI or on a disposable simulator.
+The session tests stub the Jellyfin server and stream a local silent file; they do not verify live playback.
+Never await a seek on a failed `AVPlayerItem` in a test: it does not complete.
+Apple TV error screens need a tvOS build and a remote-driven check.
+
 1. Check `git status --short`. Preserve unrelated changes and peer worktrees.
 2. Run [scripts/search-tests.sh](scripts/search-tests.sh) for library-search changes. It compiles the real search model, Jellyfin media types, and regression tests in a disposable macOS Swift package. It does not launch the app or access credentials, preferences, or CloudKit. Requires macOS and the Xcode Swift toolchain. This checks model behavior, not SwiftUI integration.
    For offline downloads, run [scripts/offline-tests.sh](scripts/offline-tests.sh). It checks download feedback-state error capture and clearing, request cellular policies, HTTP response handling, stored playback destinations, and progress persistence and synchronization using real sources, temporary files, and in-memory SwiftData. Sessions are injected and never start real transfers. Native player integration remains in `LibraryFeatureTests/OfflinePlaybackProgressTests` and requires the isolated simulator procedure below.

@@ -126,7 +126,7 @@ private let logger = Logger(subsystem: "com.seer.app", category: "VideoPlayerVie
 
                 HStack(spacing: 16) {
                     Button("Retry") {
-                        viewModel.loadAndPlay(startPositionTicks: startPositionTicks)
+                        viewModel.retry()
                     }
                     .buttonStyle(.bordered)
                     .accessibilityHint("Double tap to retry loading the video")

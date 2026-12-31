@@ -7,11 +7,9 @@ import SwiftUI
 
 #if os(tvOS)
     /// Native tvOS video player using AVPlayerViewController for Siri Remote support
-    public struct TVPlayerView: UIViewControllerRepresentable {
+    public struct TVPlayerView: View {
         @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
 
-        private let item: MediaItem
-        private let appState: AppState
         private let startPositionTicks: Int64
         private let onDismiss: () -> Void
 
@@ -24,8 +22,6 @@ import SwiftUI
             downloadServerID: String? = nil,
             onDismiss: @escaping () -> Void
         ) {
-            self.item = item
-            self.appState = appState
             self.startPositionTicks = startPositionTicks
             self.onDismiss = onDismiss
             _viewModel = State(wrappedValue: VideoPlayerViewModel(
@@ -36,37 +32,74 @@ import SwiftUI
             ))
         }
 
-        public func makeUIViewController(context: Context) -> AVPlayerViewController {
-            let controller = AVPlayerViewController()
-            controller.delegate = context.coordinator
+        public var body: some View {
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-            viewModel.downloadManager = downloadManager
-            Task {
-                await viewModel.loadMedia(startPositionTicks: startPositionTicks)
-                if let player = viewModel.player {
-                    await MainActor.run {
-                        controller.player = player
-                        viewModel.play()
+                if let error = viewModel.errorMessage {
+                    TVPlaybackErrorView(message: error, retry: { viewModel.retry() }, close: close)
+                } else {
+                    TVPlayerControllerView(viewModel: viewModel, onDismiss: onDismiss)
+                        .ignoresSafeArea()
+                    if viewModel.isBuffering, viewModel.player == nil {
+                        ProgressView("Loading video")
                     }
                 }
             }
+            .onAppear {
+                viewModel.downloadManager = downloadManager
+                viewModel.loadAndPlay(startPositionTicks: startPositionTicks)
+            }
+            .onDisappear { viewModel.stop() }
+        }
 
+        private func close() {
+            viewModel.stop()
+            onDismiss()
+        }
+    }
+
+    struct TVPlaybackErrorView: View {
+        let message: String
+        let retry: () -> Void
+        let close: () -> Void
+
+        var body: some View {
+            VStack(spacing: 32) {
+                Text("Playback Error").font(.title2)
+                Text(message).multilineTextAlignment(.center)
+                HStack(spacing: 32) {
+                    Button("Retry", action: retry)
+                    Button("Close", action: close)
+                }
+            }
+            .padding(80)
+            .onExitCommand(perform: close)
+        }
+    }
+
+    private struct TVPlayerControllerView: UIViewControllerRepresentable {
+        let viewModel: VideoPlayerViewModel
+        let onDismiss: () -> Void
+
+        func makeUIViewController(context: Context) -> AVPlayerViewController {
+            let controller = AVPlayerViewController()
+            controller.delegate = context.coordinator
             return controller
         }
 
-        public func updateUIViewController(_ uiViewController: AVPlayerViewController, context _: Context) {
-            // Update player if needed
+        func updateUIViewController(_ uiViewController: AVPlayerViewController, context _: Context) {
             if uiViewController.player !== viewModel.player {
                 uiViewController.player = viewModel.player
             }
         }
 
-        public func makeCoordinator() -> Coordinator {
+        func makeCoordinator() -> Coordinator {
             Coordinator(onDismiss: onDismiss, viewModel: viewModel)
         }
 
         @MainActor
-        public class Coordinator: NSObject, @preconcurrency AVPlayerViewControllerDelegate {
+        final class Coordinator: NSObject, @preconcurrency AVPlayerViewControllerDelegate {
             let onDismiss: () -> Void
             let viewModel: VideoPlayerViewModel
 
@@ -75,15 +108,11 @@ import SwiftUI
                 self.viewModel = viewModel
             }
 
-            public func playerViewControllerDidStopPictureInPicture(_: AVPlayerViewController) {
-                // Handle PiP stop
-            }
-
-            public func playerViewControllerWillBeginDismissalTransition(_: AVPlayerViewController) {
+            func playerViewControllerWillBeginDismissalTransition(_: AVPlayerViewController) {
                 viewModel.stop()
             }
 
-            public func playerViewControllerDidEndDismissalTransition(_: AVPlayerViewController) {
+            func playerViewControllerDidEndDismissalTransition(_: AVPlayerViewController) {
                 onDismiss()
             }
         }
