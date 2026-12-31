@@ -76,8 +76,12 @@ public actor RequestStatusPoller {
 
     /// Configure with Jellyseerr credentials
     public func configure(serverURL: URL, apiKey: String) {
+        configure(serverURL: serverURL, apiKey: apiKey, session: nil)
+    }
+
+    func configure(serverURL: URL, apiKey: String, session: URLSession?) {
         guard !isRetired else { return }
-        jellyseerrService = JellyseerrService(serverURL: serverURL, apiKey: apiKey)
+        jellyseerrService = JellyseerrService(serverURL: serverURL, apiKey: apiKey, session: session)
     }
 
     // MARK: - Polling

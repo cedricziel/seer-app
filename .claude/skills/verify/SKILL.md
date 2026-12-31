@@ -53,6 +53,7 @@ It also covers delivery outcomes, generic wording, the request poll marker, and 
 For request polling changes, also run [the poller tests](../../../.github/skills/verify/scripts/request-tests.sh).
 They cover title lookup, retry of undelivered changes, shared and cancelled polls, and requests resolved before their first sighting.
 Keep poller fixtures free of media titles; Seerr's `GET /request` sends none.
+`NotificationClientTests/RequestPollServerTests` covers the app's own poller setup against a stubbed server and needs the simulator run below.
 Run `NotificationClientTests` and `AuthFeatureTests/RequestPollingSchedulingTests` on a disposable iOS simulator.
 These cover permanent poller retirement, in-flight fetch suppression, and cold-background rescheduling before a poller exists.
 They also cover the app-refresh task type, a poll without UI, failure and expiration reporting, and replacing the poller only when the server, Jellyseerr URL, or API key changes.

@@ -34,7 +34,7 @@ public actor JellyseerrService {
     public enum Filter { case all }
     public enum Sort { case modified }
     public struct Details: Sendable { public let title: String, name: String }
-    public init(serverURL: URL, apiKey: String) {}
+    public init(serverURL: URL, apiKey: String, session: URLSession? = nil) {}
     public func getRequests(take: Int, skip: Int, filter: Filter, sort: Sort) async throws -> RequestsResponse {
         fatalError("Tests must use controlled responses")
     }
