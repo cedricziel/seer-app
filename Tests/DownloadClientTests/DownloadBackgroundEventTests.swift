@@ -11,7 +11,6 @@ final class DownloadBackgroundEventTests: XCTestCase {
     private var notifications: GatedDownloadNotifications!
     private var directory: URL!
     private var handlerCalls = 0
-    private var handlerCalled: XCTestExpectation!
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -33,14 +32,7 @@ final class DownloadBackgroundEventTests: XCTestCase {
         notifications = GatedDownloadNotifications()
         manager.notificationDelegate = notifications
         await manager.pauseQueue()
-
         handlerCalls = 0
-        handlerCalled = expectation(description: "system completion handler")
-        sessionManager.setBackgroundCompletionHandler { [unowned self] in
-            XCTAssertTrue(Thread.isMainThread)
-            handlerCalls += 1
-            handlerCalled.fulfill()
-        }
     }
 
     override func tearDown() async throws {
@@ -56,7 +48,7 @@ final class DownloadBackgroundEventTests: XCTestCase {
         let file = try makeTransferredFile()
 
         manager.downloadDidComplete(taskIdentifier: 7, tempFileURL: file)
-        finishSessionEvents()
+        let handlerCalled = finishSessionEvents()
         try await assertHandlerHeldWhileAnnouncing()
 
         let saved = try await manager.store.fetchDownload(id: download.id)
@@ -70,7 +62,7 @@ final class DownloadBackgroundEventTests: XCTestCase {
         let download = try await insertRunningDownload(taskIdentifier: 8)
 
         manager.downloadDidFail(taskIdentifier: 8, error: URLError(.badServerResponse), resumeData: nil)
-        finishSessionEvents()
+        let handlerCalled = finishSessionEvents()
         try await assertHandlerHeldWhileAnnouncing()
 
         let saved = try await manager.store.fetchDownload(id: download.id)
@@ -87,7 +79,7 @@ final class DownloadBackgroundEventTests: XCTestCase {
         let reconcile = Task { await manager.finalizeDownload(downloadID: download.id, tempFileURL: file) }
         try await waitUntil { self.notifications.isHolding }
 
-        finishSessionEvents()
+        let handlerCalled = finishSessionEvents()
         try await assertHandlerHeldWhileAnnouncing()
 
         notifications.release()
@@ -96,16 +88,61 @@ final class DownloadBackgroundEventTests: XCTestCase {
     }
 
     func testHandlerRunsWithoutPendingWorkAndOnlyOnce() async throws {
-        finishSessionEvents()
-        finishSessionEvents()
+        let handlerCalled = finishSessionEvents()
+        sessionManager.urlSessionDidFinishEvents(forBackgroundURLSession: sessionManager.session)
 
         await fulfillment(of: [handlerCalled], timeout: 5)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(handlerCalls, 1)
     }
 
-    private func finishSessionEvents() {
+    /// The queue hands transfers to the session on its own task, after `resumeDownload` returns.
+    func testRetryReturnsOnlyOnceTheTransferReachedTheSession() async throws {
+        let download = try await insertRunningDownload(taskIdentifier: 10)
+        try await manager.store.updateState(downloadID: download.id, state: .failed)
+        var returned = false
+        let retry = Task {
+            try await manager.retryDownload(download.id)
+            returned = true
+        }
+        for _ in 0 ..< 500 {
+            if try await manager.store.fetchDownload(id: download.id)?.state == .pending {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        // What the queue does next, before the task exists.
+        try await manager.store.updateState(downloadID: download.id, state: .downloading)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(returned)
+
+        try await manager.store.updateTaskIdentifier(downloadID: download.id, taskIdentifier: 11)
+        try await retry.value
+        XCTAssertTrue(returned)
+    }
+
+    /// A queue that never starts the transfer, e.g. WiFi-only on cellular.
+    func testRetryGivesUpWhenTheTransferDoesNotStart() async throws {
+        let download = try await insertRunningDownload(taskIdentifier: 12)
+        try await manager.store.updateState(downloadID: download.id, state: .failed)
+
+        try await manager.retryDownload(download.id, timeout: .milliseconds(200))
+
+        let saved = try await manager.store.fetchDownload(id: download.id)
+        XCTAssertEqual(saved?.state, .pending)
+    }
+
+    /// Hands over the system handler and ends the session's events, as a background launch does.
+    private func finishSessionEvents() -> XCTestExpectation {
+        let called = expectation(description: "system completion handler")
+        sessionManager.setBackgroundCompletionHandler { [unowned self] in
+            XCTAssertTrue(Thread.isMainThread)
+            handlerCalls += 1
+            called.fulfill()
+        }
         sessionManager.urlSessionDidFinishEvents(forBackgroundURLSession: sessionManager.session)
+        return called
     }
 
     private func assertHandlerHeldWhileAnnouncing() async throws {
