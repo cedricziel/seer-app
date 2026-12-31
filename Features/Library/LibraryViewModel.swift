@@ -237,12 +237,14 @@ public final class LibraryViewModel: ObservableObject {
                 isLoading = true
             }
             errorMessage = nil
-            async let lib: Void = loadLibraries()
-            async let cont: Void = loadContinueWatching()
-            async let lat: Void = loadLatestItems()
-            _ = await (lib, cont, lat)
+            async let lib = loadLibraries()
+            async let cont = loadContinueWatching()
+            async let lat = loadLatestItems()
+            let loaded = await [lib, cont, lat]
             guard !Task.isCancelled else { return }
             isLoading = false
+            // The cached-data notice stays until every section is fresh.
+            guard !loaded.contains(false) else { return }
             isShowingCachedData = false
             lastSyncDate = Date()
         }
@@ -262,74 +264,87 @@ public final class LibraryViewModel: ObservableObject {
             if !cachedCW.isEmpty {
                 continueWatching = cachedCW.map { dataConverter.convertToMediaItem($0) }
                 hasLoadedContinueWatching = true
+                isShowingCachedData = true
             }
         } catch { Self.logger.debug("Failed to load cached data: \(error.localizedDescription)") }
     }
 
-    func loadLibraries() async {
-        guard let service = jellyfinService, !Task.isCancelled else { return }
+    /// Returns whether the server's libraries are now shown.
+    @discardableResult
+    func loadLibraries() async -> Bool {
+        guard let service = jellyfinService, !Task.isCancelled else { return false }
         let configurationID = appState.serviceConfigurationID
         do {
             let result = try await service.getLibraries()
-            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return }
+            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return false }
             libraries = result
             if let cfg = appState.activeServer {
                 try? await librarySyncService?.syncLibraries(serverConfig: cfg, service: service)
             }
+            return true
         } catch {
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard configurationID == appState.serviceConfigurationID else { return false }
 
             if !Task.isCancelled, libraries.isEmpty {
                 errorMessage = error.localizedDescription
             }
+            return false
         }
     }
 
-    func loadContinueWatching() async {
-        guard let service = jellyfinService, !Task.isCancelled else { return }
+    @discardableResult
+    func loadContinueWatching() async -> Bool {
+        guard let service = jellyfinService, !Task.isCancelled else { return false }
         let configurationID = appState.serviceConfigurationID
         isLoadingContinueWatching = true
+        var loaded = false
         do {
             let result = try await service.getContinueWatching(limit: 10)
-            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return }
+            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return false }
             continueWatching = result
+            loaded = true
             if let cfg = appState.activeServer {
                 try? await mediaItemSyncService?.syncContinueWatching(serverConfig: cfg, service: service)
             }
         } catch {
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard configurationID == appState.serviceConfigurationID else { return false }
 
             if !Task
                 .isCancelled {
                 Self.logger.debug("Failed to load continue watching: \(error.localizedDescription)")
             }
         }
-        guard configurationID == appState.serviceConfigurationID else { return }
+        guard configurationID == appState.serviceConfigurationID else { return false }
         hasLoadedContinueWatching = true
         isLoadingContinueWatching = false
+        return loaded
     }
 
-    func loadLatestItems() async {
-        guard let service = jellyfinService, !Task.isCancelled else { return }
+    @discardableResult
+    func loadLatestItems() async -> Bool {
+        guard let service = jellyfinService, !Task.isCancelled else { return false }
         let configurationID = appState.serviceConfigurationID
         isLoadingLatestItems = true
+        var loaded = false
         do {
             let result = try await service.getLatestItems(limit: 20)
-            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return }
+            guard configurationID == appState.serviceConfigurationID, !Task.isCancelled else { return false }
             latestItems = result
+            loaded = true
             if let cfg = appState.activeServer {
                 try? await mediaItemSyncService?.syncLatestItems(serverConfig: cfg, service: service)
             }
         } catch {
-            guard configurationID == appState.serviceConfigurationID else { return }
+            guard configurationID == appState.serviceConfigurationID else { return false }
 
             if !Task.isCancelled {
                 Self.logger.debug("Failed to load latest items: \(error.localizedDescription)")
             }
         }
-        guard configurationID == appState.serviceConfigurationID else { return }
+        guard configurationID == appState.serviceConfigurationID else { return false }
         hasLoadedLatestItems = true
         isLoadingLatestItems = false
+        return loaded
     }
 
     func selectLibrary(_ library: Library?) async {

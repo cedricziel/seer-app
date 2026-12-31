@@ -6,7 +6,7 @@ import SeerCore
 import SwiftData
 import XCTest
 
-/// Overlapping library requests, against a server whose responses
+/// Overlapping and failing library requests, against a server whose responses
 /// the test releases by hand.
 @MainActor
 final class LibraryLoadingTests: XCTestCase {
@@ -132,7 +132,60 @@ final class LibraryLoadingTests: XCTestCase {
         XCTAssertEqual(LibraryLoadingStub.requests(containing: "limit=500"), 1)
     }
 
+    // MARK: - Freshness
+
+    func testSuccessfulLoadReplacesTheCachedNotice() async throws {
+        try cacheLibrary()
+
+        await loadHome()
+
+        XCTAssertFalse(model.isShowingCachedData)
+        XCTAssertNotNil(model.lastSyncDate)
+    }
+
+    func testUnreachableServerKeepsTheCachedNotice() async throws {
+        try cacheLibrary()
+        LibraryLoadingStub.fail("library-loading.invalid")
+
+        await loadHome()
+
+        XCTAssertTrue(model.isShowingCachedData)
+        XCTAssertNil(model.lastSyncDate)
+    }
+
+    func testOneFailedSectionIsNotReportedAsFresh() async throws {
+        try cacheLibrary()
+        for section in ["/UserViews", "/Items/Latest", "/UserItems/Resume"] {
+            LibraryLoadingStub.state.withLock { $0.failing = [section] }
+            await loadHome()
+
+            XCTAssertTrue(model.isShowingCachedData, section)
+            XCTAssertNil(model.lastSyncDate, section)
+        }
+    }
+
+    func testFailedRefreshKeepsThePreviousSyncTime() async throws {
+        try cacheLibrary()
+        await loadHome()
+        let synced = try XCTUnwrap(model.lastSyncDate)
+        LibraryLoadingStub.fail("library-loading.invalid")
+
+        await model.refresh()
+
+        XCTAssertTrue(model.isShowingCachedData)
+        XCTAssertEqual(model.lastSyncDate, synced)
+    }
+
     // MARK: - Helpers
+
+    private func loadHome() async {
+        await model.loadHome(modelContext: container.mainContext, networkMonitor: NetworkMonitor(isConnected: true))
+    }
+
+    private func cacheLibrary() throws {
+        container.mainContext.insert(CachedLibrary(id: "movies", serverConfigurationID: server.id, name: "Movies"))
+        try container.mainContext.save()
+    }
 
     private func library(_ id: String) throws -> Library {
         try JSONDecoder().decode(Library.self, from: Data(#"{"Id":"\#(id)","Name":"\#(id)"}"#.utf8))
@@ -143,6 +196,7 @@ final class LibraryLoadingTests: XCTestCase {
 private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
     struct State {
         var holding: [String] = []
+        var failing: [String] = []
         var held: [LibraryLoadingStub] = []
         var requests: [String] = []
     }
@@ -151,6 +205,10 @@ private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
 
     static func hold(_ fragment: String) {
         state.withLock { $0.holding.append(fragment) }
+    }
+
+    static func fail(_ fragment: String) {
+        state.withLock { $0.failing.append(fragment) }
     }
 
     static func requests(containing fragment: String) -> Int {
@@ -216,8 +274,8 @@ private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
     }
 
     private func respond() {
-        guard let url = request.url else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+        guard let url = request.url, !Self.state.withLock({ $0.failing.contains(where: matches) }) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
         let id = [query("parentId") ?? "all", query("filters") ?? "all", query("sortBy"), query("startIndex")]
