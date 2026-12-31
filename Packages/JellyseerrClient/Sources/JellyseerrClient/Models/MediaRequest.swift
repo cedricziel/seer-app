@@ -164,11 +164,15 @@ public struct MediaRequest: Identifiable, Codable, Sendable, Hashable {
         public let status: Int
     }
 
-    /// Formatted creation date
-    public var formattedCreatedAt: String {
+    public var createdDate: Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: createdAt) {
+        return formatter.date(from: createdAt)
+    }
+
+    /// Formatted creation date
+    public var formattedCreatedAt: String {
+        if let date = createdDate {
             let displayFormatter = DateFormatter()
             displayFormatter.dateStyle = .medium
             displayFormatter.timeStyle = .short

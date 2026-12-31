@@ -60,6 +60,25 @@ final class RequestsListTests: XCTestCase {
         await waitUntil { model.requests.map { model.displayTitle(for: $0) } == ["Movie 7", "Show 7"] }
     }
 
+    func testCachedRequestsCarryTitlesAndRequestDates() async throws {
+        let container = try ModelContainer(
+            for: CachedRequest.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+        let state = AppState()
+        state.setModelContext(container.mainContext)
+        let model = makeModel(state: state, api: PagedRequestService(count: 1))
+
+        await model.loadRequests()
+
+        let cached = { try? container.mainContext.fetch(FetchDescriptor<CachedRequest>()).first }
+        await waitUntil { cached()?.title == "Movie 1" }
+        XCTAssertEqual(cached()?.requestedAt, Date(timeIntervalSince1970: 1_767_225_601))
+
+        await model.silentRefresh()
+        XCTAssertEqual(cached()?.title, "Movie 1")
+    }
+
     // MARK: - Helpers
 
     private func makeModel(state: AppState = AppState(), api: PagedRequestService) -> RequestsViewModel {

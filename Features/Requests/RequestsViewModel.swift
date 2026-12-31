@@ -280,14 +280,17 @@ public final class RequestsViewModel: ObservableObject {
     ) {
         guard let context = appState.sharedModelContext else { return }
         do {
-            try Self.cacheRequests(response, filter: filter, serverID: serverID, context: context)
+            try Self.cacheRequests(
+                response, filter: filter, serverID: serverID, context: context, titles: mediaTitles
+            )
         } catch {
             Self.logger.error("Failed to cache requests for AppEntity query: \(String(describing: error))")
         }
     }
 
     static func cacheRequests(
-        _ response: RequestsResponse, filter: RequestFilter, serverID: UUID, context: ModelContext
+        _ response: RequestsResponse, filter: RequestFilter, serverID: UUID, context: ModelContext,
+        titles: [MediaKey: String] = [:]
     ) throws {
         let liveIDs = Set(response.results.map { request -> String in
             "\(serverID.uuidString):\(request.id)"
@@ -309,11 +312,12 @@ public final class RequestsViewModel: ObservableObject {
         }
 
         for live in response.results {
-            let title = live.media.displayTitle ?? "Untitled"
+            let title = live.media.displayTitle ?? MediaKey(live).flatMap { titles[$0] }
             if let row = existingByID[
                 "\(serverID.uuidString):\(live.id)"
             ] {
-                row.title = title
+                row.title = title ?? row.title
+                row.requestedAt = live.createdDate ?? row.requestedAt
                 row.mediaType = live.type.rawValue
                 row.statusRawValue = live.status.rawValue
                 row.mediaTmdbId = live.media.tmdbId
@@ -324,10 +328,10 @@ public final class RequestsViewModel: ObservableObject {
                     CachedRequest(
                         serverConfigurationID: serverID,
                         requestID: live.id,
-                        title: title,
+                        title: title ?? "Untitled",
                         mediaType: live.type.rawValue,
                         statusRawValue: live.status.rawValue,
-                        requestedAt: Date(),
+                        requestedAt: live.createdDate ?? Date(),
                         mediaTmdbId: live.media.tmdbId,
                         availabilityRawValue: live.media.status
                     )
@@ -343,6 +347,24 @@ public final class RequestsViewModel: ObservableObject {
         }
 
         try context.save()
+    }
+
+    /// Seerr sends no titles with requests, so cached rows get theirs once details load.
+    private func cacheTitle(_ title: String, for key: MediaKey, serverID: UUID) {
+        guard let context = appState.sharedModelContext else { return }
+        let tmdbID: Int? = key.tmdbID
+        let mediaType = key.type.rawValue
+        let descriptor = FetchDescriptor<CachedRequest>(predicate: #Predicate {
+            $0.serverConfigurationID == serverID && $0.mediaTmdbId == tmdbID && $0.mediaType == mediaType
+        })
+        do {
+            for row in try context.fetch(descriptor) {
+                row.title = title
+            }
+            try context.save()
+        } catch {
+            Self.logger.error("Failed to cache a request title: \(String(describing: error))")
+        }
     }
 
     func loadMoreRequestsIfNeeded(currentRequest: MediaRequest) async {
@@ -527,6 +549,7 @@ public final class RequestsViewModel: ObservableObject {
                 let (title, posterPath) = try await mediaDetails(for: key, service: service)
                 guard currentScope == scope, requestIdentity == identity else { return }
                 mediaTitles[key] = title
+                cacheTitle(title, for: key, serverID: scope.serverID)
                 if let posterPath {
                     mediaPosterPaths[key] = posterPath
                 }
