@@ -645,7 +645,7 @@ public actor JellyseerrService {
         guard (200 ... 299).contains(httpResponse.statusCode) else {
             switch httpResponse.statusCode {
             case 401:
-                AuthSessionEvent.postExpired(scope: .jellyseerr, serverURL: serverURL)
+                AuthSessionEvent.postExpired(scope: .jellyseerr, serverURL: serverURL, credential: apiKey)
                 throw JellyseerrError.unauthorized
             case 403:
                 throw JellyseerrError.forbidden

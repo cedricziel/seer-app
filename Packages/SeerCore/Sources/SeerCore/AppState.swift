@@ -75,6 +75,10 @@ public final class AppState: ObservableObject {
     private var modelContext: ModelContext?
     let activeServerStore: ActiveServerStore
     private var cloudImportObservation: AnyCancellable?
+    /// Fingerprints of Jellyfin tokens the server refused, by server. The
+    /// Keychain can fail to delete one, and it must not sign the user in again.
+    private var rejectedTokens: [UUID: String] = [:]
+    private var lastRefreshedCredential: String?
 
     /// Public read-only accessor for the SwiftData context. Allows
     /// feature-layer view models to upsert records into shared models
@@ -357,25 +361,36 @@ public final class AppState: ObservableObject {
 
     /// Handle a server rejecting the stored credentials.
     ///
-    /// Clears only the rejected credential and surfaces a message explaining
+    /// A stored credential that differs from the rejected one is newer, often
+    /// synced from another device. It is kept, and services are rebuilt with it.
+    /// Otherwise clears only that credential and surfaces a message explaining
     /// what stopped working. A rejected Jellyfin token also signs the user out,
     /// but keeps the configuration so onboarding can offer "Sign back in" for
     /// the same server. A rejected Jellyseerr key leaves the library usable.
     /// Events from a server other than the active one are ignored: a slow 401
     /// from the previous server must not sign the user out of the new one.
-    public func handleSessionExpired(scope: AuthSessionEvent.Scope, serverURL: URL?) {
+    public func handleSessionExpired(
+        scope: AuthSessionEvent.Scope,
+        serverURL: URL?,
+        credentialFingerprint: String
+    ) {
         guard let server = activeServer else { return }
         if let serverURL, !Self.matches(server, url: serverURL, scope: scope) {
             return
         }
 
+        let key: KeychainManager.ServerCredentialKey = scope == .jellyfin ? .jellyfinAccessToken : .jellyseerrAPIKey
+        if let stored = KeychainManager.shared.getCredential(for: server.id, key: key)
+            .map(AuthSessionEvent.fingerprint(of:)), stored != credentialFingerprint {
+            useNewerCredential(stored)
+            return
+        }
+
         switch scope {
         case .jellyfin:
+            rejectedTokens[server.id] = credentialFingerprint
             KeychainManager.shared.deleteCredential(for: server.id, key: .jellyfinAccessToken)
-            // Even if the Keychain refused the delete, the stored credential is
-            // known to be rejected: never leave the user in a signed-in state that
-            // will fail on every request. Re-authenticating overwrites it.
-            isAuthenticated = false
+            updateAuthenticationState()
         case .jellyseerr:
             KeychainManager.shared.deleteCredential(for: server.id, key: .jellyseerrAPIKey)
             clearJellyseerrPermissions()
@@ -390,6 +405,15 @@ public final class AppState: ObservableObject {
         case .jellyseerr:
             "Your Jellyseerr API key is no longer accepted. Reconnect Jellyseerr in Settings."
         }
+    }
+
+    /// Rebuilds services once per credential: several requests that were sent
+    /// with the old one can fail together.
+    private func useNewerCredential(_ fingerprint: String) {
+        updateAuthenticationState()
+        guard fingerprint != lastRefreshedCredential else { return }
+        lastRefreshedCredential = fingerprint
+        credentialRevision = UUID()
     }
 
     /// Whether a reported URL belongs to this server's configured endpoints.
@@ -432,11 +456,16 @@ public final class AppState: ObservableObject {
 
     // MARK: - Credential Management
 
+    /// Whether this device holds a Jellyfin login for the server that has not been rejected
+    public func isSignedIn(to serverID: UUID) -> Bool {
+        let credentials = KeychainManager.shared.getServerCredentials(for: serverID)
+        guard credentials.hasJellyfinCredentials, let token = credentials.jellyfinAccessToken else { return false }
+        return AuthSessionEvent.fingerprint(of: token) != rejectedTokens[serverID]
+    }
+
     /// Update authentication state based on active server
     public func updateAuthenticationState() {
-        let isSignedIn = activeServerID.map {
-            KeychainManager.shared.getServerCredentials(for: $0).hasJellyfinCredentials
-        } ?? false
+        let isSignedIn = activeServerID.map(isSignedIn(to:)) ?? false
         if isAuthenticated != isSignedIn {
             isAuthenticated = isSignedIn
         }
@@ -456,6 +485,11 @@ public final class AppState: ObservableObject {
         let keychain = KeychainManager.shared
         let tokenSaved = keychain.saveCredential(accessToken, for: serverID, key: .jellyfinAccessToken)
         let deviceSaved = keychain.saveCredential(deviceID, for: serverID, key: .jellyfinDeviceID)
+
+        // A server can issue the same token again after a new sign-in.
+        if tokenSaved {
+            rejectedTokens[serverID] = nil
+        }
 
         // Update user ID in server configuration
         if let config = configuration(for: serverID) {

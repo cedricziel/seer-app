@@ -203,6 +203,29 @@ final class OnboardingServerSelectionTests: XCTestCase {
         XCTAssertEqual(appState.servers.count, 2)
     }
 
+    func testRejectedLoginThatIsStillStoredAsksForThePassword() async throws {
+        let server = try addServer(named: "Rejected", url: "https://rejected.invalid", userID: "user")
+        appState.saveJellyfinCredentials(
+            serverID: server.id, accessToken: "token", userID: "user", deviceID: "device"
+        )
+        defer { KeychainManager.shared.deleteServerCredentials(for: server.id) }
+        appState.handleSessionExpired(
+            scope: .jellyfin,
+            serverURL: server.jellyfinURL,
+            credentialFingerprint: AuthSessionEvent.fingerprint(of: "token")
+        )
+        KeychainManager.shared.saveCredential("token", for: server.id, key: .jellyfinAccessToken)
+        let model = makeModel()
+        defer { model.stop() }
+
+        let entry = try suggestion(named: "Rejected", in: model)
+        XCTAssertEqual(entry.subtitle, "Sign back in")
+        model.selectSuggestion(entry)
+        try await Self.waitFor(timeout: 30) { model.phase == .password(serverDisplay: "Rejected") }
+
+        XCTAssertFalse(appState.isAuthenticated)
+    }
+
     @discardableResult
     private func addServer(
         named name: String,

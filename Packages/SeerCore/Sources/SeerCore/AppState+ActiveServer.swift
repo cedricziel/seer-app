@@ -11,9 +11,7 @@ extension AppState {
     /// signed in here wins over one that would ask for a password.
     func fallbackActiveServer() -> ServerConfiguration? {
         let rows = servers
-        let signedIn = rows.filter {
-            KeychainManager.shared.getServerCredentials(for: $0.id).hasJellyfinCredentials
-        }
+        let signedIn = rows.filter { isSignedIn(to: $0.id) }
         let signedInAndFlagged = signedIn.first(where: \.isActive)
         let flagged = rows.first(where: \.isActive)
 
