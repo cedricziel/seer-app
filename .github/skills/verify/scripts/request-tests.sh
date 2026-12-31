@@ -18,27 +18,31 @@ let package = Package(
 )
 SWIFT
 cp "$repo/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/MediaRequest.swift" "$work/Sources/JellyseerrClient/"
-for file in Models/CachedRequestStatus Models/NotificationPreferences Services/NotificationStore Services/RequestStatusPoller; do
+for file in NotificationClient Core/NotificationManager Core/NotificationCenterClient \
+    Core/NotificationCategories Models/CachedRequestStatus Models/NotificationPreferences Models/RequestPollState \
+    Services/NotificationStore Services/RequestNotificationService Services/RequestStatusPoller; do
     cp "$repo/Packages/NotificationClient/Sources/NotificationClient/$file.swift" "$work/Sources/NotificationClient/"
 done
-cp "$repo/Tests/NotificationClientTests/RequestStatusPollerTests.swift" "$work/Tests/NotificationClientTests/"
-cp "$repo/Tests/NotificationClientTests/NotificationStoreTests.swift" "$work/Tests/NotificationClientTests/"
-# Only external boundaries are replaced. Tests supply responses and record notifications.
+for suite in NotificationManagerTests NotificationStoreTests NotificationStoreMigrationTests \
+    RequestStatusPollerTests RequestPollingRetirementTests RequestPollDeliveryTests; do
+    cp "$repo/Tests/NotificationClientTests/$suite.swift" "$work/Tests/NotificationClientTests/"
+done
+# Only the network client is replaced. Tests supply responses, titles and a notification center.
 cat > "$work/Sources/JellyseerrClient/JellyseerrService.swift" <<'SWIFT'
 import Foundation
 public actor JellyseerrService {
     public enum Filter { case all }
     public enum Sort { case modified }
+    public struct Details: Sendable { public let title: String, name: String }
     public init(serverURL: URL, apiKey: String) {}
     public func getRequests(take: Int, skip: Int, filter: Filter, sort: Sort) async throws -> RequestsResponse {
         fatalError("Tests must use controlled responses")
     }
-}
-SWIFT
-cat > "$work/Sources/NotificationClient/RequestNotificationService.swift" <<'SWIFT'
-@MainActor public final class RequestNotificationService {
-    public func notifyRequestStatusChanges(_ changes: [RequestStatusChange], serverID: String) async {
-        fatalError("Tests must use the notification recorder")
+    public func getMovieDetails(tmdbId: Int) async throws -> Details {
+        fatalError("Tests must use controlled titles")
+    }
+    public func getTVDetails(tmdbId: Int) async throws -> Details {
+        fatalError("Tests must use controlled titles")
     }
 }
 SWIFT

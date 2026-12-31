@@ -50,7 +50,7 @@ For notification permission or logout changes, run [the isolated notification te
 The macOS harness uses an injected notification center and in-memory SwiftData.
 It covers Settings grants/revocations, inactive sessions, and retirement during authorization, including suppression of permission prompts.
 It also covers delivery outcomes, generic wording, the request poll marker, and migration of a store written by the previous schema.
-The poller imports `JellyseerrClient`, so `RequestPollDeliveryTests` and `RequestStatusPollerTests` need the simulator run below.
+For request polling changes, also run [the poller tests](../../../.github/skills/verify/scripts/request-tests.sh).
 They cover title lookup, retry of undelivered changes, shared and cancelled polls, and requests resolved before their first sighting.
 Keep poller fixtures free of media titles; Seerr's `GET /request` sends none.
 Run `NotificationClientTests` and `AuthFeatureTests/RequestPollingSchedulingTests` on a disposable iOS simulator.
