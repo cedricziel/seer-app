@@ -1,4 +1,5 @@
 import JellyfinClient
+import os
 @testable import SeerApp
 import SeerCore
 import SeerUI
@@ -106,6 +107,30 @@ final class OnboardingServerSelectionTests: XCTestCase {
         XCTAssertFalse(appState.isAuthenticated)
     }
 
+    // MARK: - Servers found after the first render
+
+    func testDiscoveredServerUpdatesTheWelcomeScreen() async throws {
+        let engine = ManualBonjourEngine()
+        let model = makeModel(bonjour: BonjourDiscovery(engine: engine))
+        defer { model.stop() }
+        model.start()
+        XCTAssertNil(model.welcomeSuggestions.primary)
+        var updates = 0
+        let observation = model.objectWillChange.sink { updates += 1 }
+        defer { observation.cancel() }
+
+        try engine.report(.discovered(DiscoveredJellyfinServer(
+            id: "found",
+            name: "Found",
+            host: "found.local",
+            port: 8096,
+            url: XCTUnwrap(URL(string: "http://found.local:8096"))
+        )))
+        try await Self.waitFor(timeout: 1) { model.welcomeSuggestions.primary?.title == "Found" }
+
+        XCTAssertGreaterThan(updates, 0)
+    }
+
     // MARK: - Returning to a server that is still signed in
 
     func testChoosingSignedInServerReturnsToItWithoutPassword() throws {
@@ -146,6 +171,7 @@ final class OnboardingServerSelectionTests: XCTestCase {
     }
 
     private func makeModel(
+        bonjour: BonjourDiscovery? = nil,
         quickConnectTransportFactory: @escaping OnboardingViewModel.QuickConnectTransportFactory = { _ in
             UnavailableQuickConnectTransport()
         },
@@ -154,6 +180,7 @@ final class OnboardingServerSelectionTests: XCTestCase {
         OnboardingViewModel(
             appState: appState,
             onboardingManager: OnboardingManager(),
+            bonjour: bonjour,
             quickConnectTransportFactory: quickConnectTransportFactory,
             passwordAuthenticator: passwordAuthenticator
         )
@@ -171,6 +198,22 @@ final class OnboardingServerSelectionTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Condition not met within \(timeout)s")
+    }
+}
+
+private final class ManualBonjourEngine: BonjourEngine {
+    private let handler = OSAllocatedUnfairLock<(@Sendable (BonjourDiscoveryEvent) -> Void)?>(initialState: nil)
+
+    func start(handler: @escaping @Sendable (BonjourDiscoveryEvent) -> Void) {
+        self.handler.withLock { $0 = handler }
+    }
+
+    func cancel() {
+        handler.withLock { $0 = nil }
+    }
+
+    func report(_ event: BonjourDiscoveryEvent) {
+        handler.withLock { $0 }?(event)
     }
 }
 
