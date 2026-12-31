@@ -4,12 +4,17 @@ import SwiftData
 
 /// Actor that polls for request status changes and triggers notifications
 public actor RequestStatusPoller {
-    private let store: NotificationStore
     typealias Delivery = @Sendable (
         RequestStatusChange, String, @escaping @Sendable () async -> String?
     ) async -> NotificationDeliveryOutcome
+    typealias TitleFetch = @Sendable (MediaRequest.RequestType, Int) async throws -> String
+
+    private let store: NotificationStore
     private let notify: Delivery
     private let fetchRequests: (@Sendable () async throws -> RequestsResponse)?
+    private let fetchTitle: TitleFetch?
+    /// Background runs get about 30 s, which a slow details endpoint must not use up.
+    private let titleTimeout: Duration
     /// Configuration ID of the server this poller watches. `nonisolated` so
     /// the app can compare it synchronously when deciding whether to
     /// recreate the poller after a server switch.
@@ -17,12 +22,19 @@ public actor RequestStatusPoller {
 
     private var jellyseerrService: JellyseerrService?
     private var pollingTask: Task<Void, Never>?
+    private var currentPoll: Task<Bool, Never>?
+    /// Titles looked up during the running poll, by request ID.
+    private var lookedUpTitles: [Int: String] = [:]
 
     /// Set by `stopPolling()`. Checked after awaited work so a poll that was
     /// already in flight (including one started by a background task) does
     /// not write to the cache or notify after the poller was retired.
     private var isStopped = false
     private var isRetired = false
+
+    private var isInterrupted: Bool {
+        isStopped || Task.isCancelled
+    }
 
     /// Polling configuration
     private let pollingInterval: TimeInterval = 15 * 60 // 15 minutes
@@ -35,6 +47,8 @@ public actor RequestStatusPoller {
         store = NotificationStore(modelContainer: modelContainer)
         notify = Self.delivery(through: notificationService)
         fetchRequests = nil
+        fetchTitle = nil
+        titleTimeout = .seconds(5)
         self.serverID = serverID
     }
 
@@ -42,11 +56,15 @@ public actor RequestStatusPoller {
         modelContainer: ModelContainer,
         serverID: String,
         fetchRequests: @escaping @Sendable () async throws -> RequestsResponse,
+        fetchTitle: TitleFetch? = nil,
+        titleTimeout: Duration = .seconds(5),
         notify: @escaping Delivery
     ) {
         store = NotificationStore(modelContainer: modelContainer)
         self.serverID = serverID
         self.fetchRequests = fetchRequests
+        self.fetchTitle = fetchTitle
+        self.titleTimeout = titleTimeout
         self.notify = notify
     }
 
@@ -96,51 +114,39 @@ public actor RequestStatusPoller {
         jellyseerrService = nil
     }
 
-    /// Perform a single poll (can be called from background task).
-    /// Returns false when nothing could be fetched or compared.
+    /// Perform a single poll (can be called from background task). A call made
+    /// while a poll is running joins it, so that no change is notified twice.
+    /// - Returns: Whether the poll ran to completion.
     @discardableResult
     public func poll() async -> Bool {
+        if let currentPoll {
+            return await currentPoll.value
+        }
+        let task = Task { await performPoll() }
+        currentPoll = task
+        defer { currentPoll = nil }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func performPoll() async -> Bool {
         do {
-            guard let response = try await fetchCurrentRequests(), !isStopped else { return false }
-            let currentRequests = response.results
+            guard let response = try await fetchCurrentRequests(), !isInterrupted else { return false }
 
             // Get cached statuses for this server only; request IDs collide across servers
             let cachedStatuses = try await store.fetchAllCachedStatuses(forServerID: serverID)
-            guard !isStopped else { return false }
             let cachedByID = Dictionary(cachedStatuses.map { ($0.requestID, $0) }) { first, _ in first }
 
-            // Detect changes
-            var changes: [RequestStatusChange] = []
-
-            for request in currentRequests {
-                // Each upsert suspends; a stop in the meantime must end the poll
-                guard !isStopped else { return false }
-                let currentStatus = request.status.rawValue
-                let title = request.media.displayTitle ?? ""
-
-                let mediaStatus = request.is4k ? request.media.status4k : request.media.status
-
-                if let cached = cachedByID[request.id] {
-                    changes += Self.detectChanges(cached: cached, request: request)
-                }
-
-                try await store.upsertCachedStatus(
-                    requestID: request.id,
-                    status: currentStatus,
-                    mediaTitle: title,
-                    mediaType: request.type.rawValue,
-                    serverID: serverID,
-                    mediaStatus: mediaStatus
-                )
+            lookedUpTitles = [:]
+            for request in response.results {
+                // Delivery and upserts suspend; a stop in the meantime must end the poll
+                guard !isInterrupted else { return false }
+                try await process(request, cached: cachedByID[request.id])
             }
-
-            // Send notifications for changes (unless retired mid-poll)
-            if !changes.isEmpty, !isStopped {
-                for change in changes {
-                    _ = await notify(change, serverID) { nil }
-                }
-            }
-            return true
+            return !isInterrupted
         } catch {
             print("[RequestStatusPoller] Poll failed: \(error)")
             return false
@@ -156,28 +162,115 @@ public actor RequestStatusPoller {
         return try await service.getRequests(take: 50, skip: 0, filter: .all, sort: .modified)
     }
 
+    /// The cached statuses only move once the request's changes are delivered or
+    /// suppressed, so that anything else is detected again by the next poll.
+    private func process(_ request: MediaRequest, cached: CachedRequestStatusSnapshot?) async throws {
+        let knownTitle = Self.genuineTitle(request.media.displayTitle) ?? Self.genuineTitle(cached?.mediaTitle)
+        let baseline = cached.map { Baseline(status: $0.status, mediaStatus: $0.mediaStatus) }
+        let changes = baseline.map { Self.detectChanges(since: $0, in: request, title: knownTitle) } ?? []
+        let handled = await deliver(changes, for: request)
+
+        let current = Baseline(request)
+        let next = handled ? current : baseline ?? current
+        try await store.upsertCachedStatus(
+            requestID: request.id,
+            status: next.status,
+            mediaTitle: lookedUpTitles[request.id] ?? knownTitle ?? "",
+            mediaType: request.type.rawValue,
+            serverID: serverID,
+            mediaStatus: next.mediaStatus
+        )
+    }
+
+    // MARK: - Delivery
+
+    /// Changes to one request share a notification identifier, so an earlier one
+    /// is only sent if the later one is suppressed.
+    /// - Returns: Whether nothing is left to offer again.
+    private func deliver(_ changes: [RequestStatusChange], for request: MediaRequest) async -> Bool {
+        for change in changes.reversed() {
+            guard !isInterrupted else { return false }
+            let outcome = await notify(change, serverID) { [weak self] in
+                await self?.lookUpTitle(of: request)
+            }
+            if outcome != .suppressed {
+                return outcome == .delivered
+            }
+        }
+        return true
+    }
+
+    private func lookUpTitle(of request: MediaRequest) async -> String? {
+        guard let tmdbId = request.media.tmdbId,
+              let fetch = fetchTitle ?? jellyseerrService.map(Self.titleFetch(from:))
+        else { return nil }
+        let type = request.type
+        let timeout = titleTimeout
+
+        let title = try? await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask { try await fetch(type, tmdbId) }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                throw CancellationError()
+            }
+            defer { group.cancelAll() }
+            return try await group.next()
+        }
+        lookedUpTitles[request.id] = Self.genuineTitle(title)
+        return lookedUpTitles[request.id]
+    }
+
+    private static func titleFetch(from service: JellyseerrService) -> TitleFetch {
+        { type, tmdbId in
+            switch type {
+            case .movie: try await service.getMovieDetails(tmdbId: tmdbId).title
+            case .tvShow: try await service.getTVDetails(tmdbId: tmdbId).name
+            }
+        }
+    }
+
+    /// Earlier releases cached "Unknown" for every request.
+    private static func genuineTitle(_ title: String?) -> String? {
+        title == "" || title == "Unknown" ? nil : title
+    }
+
     // MARK: - Change Detection
 
+    private struct Baseline {
+        let status: Int
+        let mediaStatus: Int?
+
+        init(status: Int, mediaStatus: Int?) {
+            self.status = status
+            self.mediaStatus = mediaStatus
+        }
+
+        init(_ request: MediaRequest) {
+            status = request.status.rawValue
+            mediaStatus = request.is4k ? request.media.status4k : request.media.status
+        }
+    }
+
     private static func detectChanges(
-        cached: CachedRequestStatusSnapshot,
-        request: MediaRequest
+        since baseline: Baseline,
+        in request: MediaRequest,
+        title: String?
     ) -> [RequestStatusChange] {
-        let title = request.media.displayTitle
         var changes: [RequestStatusChange] = []
-        if cached.status == MediaRequest.RequestStatus.pending.rawValue {
-            if request.status == .approved {
+        if baseline.status == MediaRequest.RequestStatus.pending.rawValue {
+            // Auto-approval records the requester as the approver.
+            if request.status == .approved, request.modifiedBy?.id != request.requestedBy.id {
                 changes.append(.approved(requestID: request.id, title: title))
             } else if request.status == .declined {
                 changes.append(.declined(requestID: request.id, title: title))
             }
         }
 
-        let mediaStatus = request.is4k ? request.media.status4k : request.media.status
         if request.status != .pending,
            request.status != .declined,
-           let previous = cached.mediaStatus,
+           let previous = baseline.mediaStatus,
            previous != MediaRequest.MediaAvailabilityStatus.available.rawValue,
-           mediaStatus == MediaRequest.MediaAvailabilityStatus.available.rawValue {
+           Baseline(request).mediaStatus == MediaRequest.MediaAvailabilityStatus.available.rawValue {
             changes.append(.available(requestID: request.id, title: title))
         }
         return changes
