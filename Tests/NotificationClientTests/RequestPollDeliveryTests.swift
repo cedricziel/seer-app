@@ -260,6 +260,22 @@ import XCTest
             XCTAssertFalse(completed)
         }
 
+        // MARK: - Statuses this app does not know
+
+        func testUnknownStatusKeepsTheBaselineForALaterDecline() async throws {
+            try await poll([request()], [request(status: 99)], [request(status: 3)])
+
+            XCTAssertEqual(bodies, [declinedBody])
+        }
+
+        func testAvailabilityIsNotRepeatedWhileTheStatusIsUnknown() async throws {
+            let unknown = [request(status: 99, media: 5)]
+
+            try await poll([request()], unknown, unknown)
+
+            XCTAssertEqual(bodies, [availableBody])
+        }
+
         // MARK: - Requests resolved before they were first seen
 
         func testNewDeclinedRequestNotifies() async throws {

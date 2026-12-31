@@ -193,7 +193,8 @@ public actor RequestStatusPoller {
         let deferred = await deliver(changes, for: request)
 
         var next = Baseline(request)
-        if let baseline, !deferred.isEmpty {
+        // A status this app does not know must not replace the last one it did.
+        if let baseline, request.status == .unknown || !deferred.isEmpty {
             next.status = baseline.status
         }
         if let baseline, case .available = deferred.last {
