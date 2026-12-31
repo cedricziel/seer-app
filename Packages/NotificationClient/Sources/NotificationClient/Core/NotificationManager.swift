@@ -180,7 +180,7 @@ public final class NotificationManager: NSObject {
         }
 
         @MainActor
-        func handleAction(_ actionID: String, categoryID: String, info: NotificationInfo) {
+        func handleAction(_ actionID: String, categoryID: String, info: NotificationInfo) async {
             guard let delegate = actionDelegate,
                   let category = NotificationCategory(rawValue: categoryID)
             else { return }
@@ -189,11 +189,11 @@ public final class NotificationManager: NSObject {
                 delegate.didTapNotification(category: category, info: info)
             case NotificationAction.retry.rawValue:
                 if let downloadID = info.downloadID {
-                    delegate.didTapRetryDownload(downloadID: downloadID)
+                    await delegate.didTapRetryDownload(downloadID: downloadID)
                 }
             case NotificationAction.cancel.rawValue:
                 if let downloadID = info.downloadID {
-                    delegate.didTapCancelDownload(downloadID: downloadID)
+                    await delegate.didTapCancelDownload(downloadID: downloadID)
                 }
             default:
                 break
@@ -232,9 +232,11 @@ public protocol NotificationActionDelegate: AnyObject, Sendable {
     /// Called when user taps a notification or the view action
     @MainActor func didTapNotification(category: NotificationCategory, info: NotificationInfo)
 
-    /// Called when user taps the retry action on a failed download notification
-    @MainActor func didTapRetryDownload(downloadID: UUID)
+    /// Called when user taps the retry action on a failed download notification.
+    /// The system may suspend the app as soon as this returns.
+    @MainActor func didTapRetryDownload(downloadID: UUID) async
 
-    /// Called when user taps the cancel action on a failed download notification
-    @MainActor func didTapCancelDownload(downloadID: UUID)
+    /// Called when user taps the cancel action on a failed download notification.
+    /// The system may suspend the app as soon as this returns.
+    @MainActor func didTapCancelDownload(downloadID: UUID) async
 }

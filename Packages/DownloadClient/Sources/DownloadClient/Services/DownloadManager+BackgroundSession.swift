@@ -72,7 +72,9 @@ extension DownloadManager: BackgroundSessionDelegate {
     }
 
     public nonisolated func downloadDidComplete(taskIdentifier: Int, tempFileURL: URL) {
+        let finished = sessionManager.beginEventWork()
         Task { @MainActor [weak self] in
+            defer { finished() }
             guard let self else { return }
             guard let downloadID = await resolveDownloadID(forTask: taskIdentifier) else {
                 // Nothing in the store refers to this task; the file is orphaned.
@@ -106,6 +108,9 @@ extension DownloadManager: BackgroundSessionDelegate {
         clearProgressCoalescer(for: downloadID)
         finalizingDownloadIDs.insert(downloadID)
         defer { finalizingDownloadIDs.remove(downloadID) }
+        // Reconciliation gets here without a session event of its own.
+        let finished = sessionManager.beginEventWork()
+        defer { finished() }
 
         guard let download = try? await store.fetchDownload(id: downloadID) else {
             // Clean up intermediate file if we can't process the download
@@ -137,16 +142,16 @@ extension DownloadManager: BackgroundSessionDelegate {
             try await store.updateFilePath(downloadID: downloadID, relativePath: relativePath)
             try await store.updateState(downloadID: downloadID, state: .completed)
 
-            // Notify delegate for notifications
+            // Release the slot first: announcing can wait on a permission prompt
+            await queue.markCompleted(downloadID)
+            await refresh()
+
             await notificationDelegate?.downloadDidComplete(
                 downloadID: downloadID,
                 title: download.displayTitle,
                 serverID: download.serverID,
                 isAutoDownload: false // Auto-download tracking to be added
             )
-
-            await queue.markCompleted(downloadID)
-            await refresh()
         } catch {
             // Clean up intermediate file on failure
             try? FileManager.default.removeItem(at: tempFileURL)
@@ -157,50 +162,52 @@ extension DownloadManager: BackgroundSessionDelegate {
                 errorMessage: error.localizedDescription
             )
 
-            // Notify delegate about failure
+            await queue.markCompleted(downloadID)
+            await refresh()
+
             await notificationDelegate?.downloadDidFail(
                 downloadID: downloadID,
                 title: download.displayTitle,
                 errorMessage: error.localizedDescription,
                 serverID: download.serverID
             )
-
-            await queue.markCompleted(downloadID)
-            await refresh()
         }
     }
 
     public nonisolated func downloadDidFail(taskIdentifier: Int, error: Error, resumeData: Data?) {
+        let finished = sessionManager.beginEventWork()
         Task { @MainActor [weak self] in
+            defer { finished() }
             guard let self, let downloadID = await resolveDownloadID(forTask: taskIdentifier) else { return }
 
+            var failed: Download?
             // Save resume data if available
             if let resumeData {
                 try? await store.updateResumeData(downloadID: downloadID, resumeData: resumeData)
                 try? await store.updateState(downloadID: downloadID, state: .paused)
             } else {
                 // Get download info for notification
-                let download = try? await store.fetchDownload(id: downloadID)
+                failed = try? await store.fetchDownload(id: downloadID)
 
                 try? await store.updateState(
                     downloadID: downloadID,
                     state: .failed,
                     errorMessage: error.localizedDescription
                 )
-
-                // Notify delegate about failure (only when no resume data - real failure)
-                if let download {
-                    await notificationDelegate?.downloadDidFail(
-                        downloadID: downloadID,
-                        title: download.displayTitle,
-                        errorMessage: error.localizedDescription,
-                        serverID: download.serverID
-                    )
-                }
             }
 
             await queue.markCompleted(downloadID)
             await refresh()
+
+            // Only a failure without resume data is announced
+            if let failed {
+                await notificationDelegate?.downloadDidFail(
+                    downloadID: downloadID,
+                    title: failed.displayTitle,
+                    errorMessage: error.localizedDescription,
+                    serverID: failed.serverID
+                )
+            }
         }
     }
 

@@ -38,22 +38,14 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Completion handler from UIApplication (not Sendable - from UIKit delegate)
-    private var _backgroundCompletionHandler: (() -> Void)?
+    /// Completion handlers from UIApplication (not Sendable - from UIKit delegate)
+    private var completionHandlers: [() -> Void] = []
     private let completionHandlerLock = NSLock()
 
-    private var backgroundCompletionHandler: (() -> Void)? {
-        get {
-            completionHandlerLock.lock()
-            defer { completionHandlerLock.unlock() }
-            return _backgroundCompletionHandler
-        }
-        set {
-            completionHandlerLock.lock()
-            defer { completionHandlerLock.unlock() }
-            _backgroundCompletionHandler = newValue
-        }
-    }
+    private let eventWork = DispatchGroup()
+
+    /// Longest the system handlers wait for event work, e.g. behind an unanswered permission prompt.
+    var eventWorkTimeout: TimeInterval = 20
 
     /// Active download tasks mapped by identifier
     private let activeTasks = NSLock()
@@ -211,14 +203,30 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
 
     /// Set the background completion handler (called from UIApplicationDelegate)
     public func setBackgroundCompletionHandler(_ handler: @escaping () -> Void) {
-        backgroundCompletionHandler = handler
+        completionHandlerLock.withLock { completionHandlers.append(handler) }
     }
 
-    /// Call the background completion handler
-    fileprivate func callBackgroundCompletionHandler() {
-        DispatchQueue.main.async { [weak self] in
-            self?.backgroundCompletionHandler?()
-            self?.backgroundCompletionHandler = nil
+    /// Keeps the system handlers waiting until the returned closure is called.
+    /// Call before the session delegate callback returns, so the work is counted
+    /// before `urlSessionDidFinishEvents`.
+    func beginEventWork() -> @Sendable () -> Void {
+        eventWork.enter()
+        return { [eventWork] in eventWork.leave() }
+    }
+
+    private func callCompletionHandlersWhenWorkFinishes() {
+        // Waits off the main and delegate queues, which the work itself needs.
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            if eventWork.wait(timeout: .now() + eventWorkTimeout) == .timedOut {
+                print("[Download] Event work still running; releasing the background session anyway")
+            }
+            DispatchQueue.main.async { [self] in
+                let handlers = completionHandlerLock.withLock {
+                    defer { completionHandlers.removeAll() }
+                    return completionHandlers
+                }
+                handlers.forEach { $0() }
+            }
         }
     }
 
@@ -391,7 +399,7 @@ extension BackgroundSessionManager: URLSessionDownloadDelegate {
 
     public func urlSessionDidFinishEvents(forBackgroundURLSession _: URLSession) {
         delegate?.allTasksCompleted()
-        callBackgroundCompletionHandler()
+        callCompletionHandlersWhenWorkFinishes()
     }
 }
 

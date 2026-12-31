@@ -26,6 +26,14 @@ They cover episode retry and cancellation actions, unknown content lengths, and
 completed file sizes. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
 storage. Do not instantiate the production background session in these fixtures.
 
+For download notifications or background relaunch changes, also run
+`DownloadClientTests/DownloadBackgroundEventTests`, `DownloadClientTests/BackgroundSessionManagerTests`,
+`NotificationClientTests/DownloadNotificationServiceTests` and
+`NotificationClientTests/NotificationNavigationTests`. They cover the system completion handler
+waiting for finalization and its timeout, preferences on a cold launch, and awaited Retry and
+Cancel. They do not cover the launch wiring in `SeerApp.init` or a real background relaunch,
+which need a signed build on a device.
+
 For server URL resolution changes, run [scripts/server-url-tests.sh](scripts/server-url-tests.sh). It runs the real resolver, SwiftData configuration, and resolver tests in a disposable macOS package with stubbed Wi-Fi and reachability. It does not access app data, credentials, or live servers. This checks resolution and cache behavior; verify the browsing connection gate separately on an isolated simulator.
 
 Debug hosted unit tests enter `HostedUnitTestApp` through `SeerAppEntryPoint` when XCTest is injected. This bypasses `SeerApp.init` and its CloudKit stores, telemetry, and background services. UI tests still enter the production app because XCTest runs in a separate runner process. An unsigned host was verified with all 11 LibrarySearchModelTests on an isolated iOS simulator. Do not launch an unsigned production app to run hosted unit tests: CloudKit requires entitlements and can trap before the test suite starts. The SDK invalidDigitCount warning can appear during successful runs; inspect the crash report before diagnosing a startup timeout.

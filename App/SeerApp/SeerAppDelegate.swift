@@ -15,8 +15,9 @@ import SeerCore
 final class SeerAppDelegate: NSObject {
     let notificationNavigation = NotificationNavigation()
 
-    /// Reference to the download manager (set by SeerApp)
-    weak var downloadManager: DownloadManager?
+    /// Owned here so background launches, which have no UI, keep them alive (set by SeerApp)
+    var downloadManager: DownloadManager?
+    var downloadNotificationService: DownloadNotificationService?
 
     /// Reference to the notification manager (set by SeerApp)
     var notificationManager: NotificationManager?
@@ -123,26 +124,21 @@ extension SeerAppDelegate: NotificationActionDelegate {
     }
 
     @MainActor
-    func didTapRetryDownload(downloadID: UUID) {
-        // Retry the failed download
-        Task {
-            do {
-                try await downloadManager?.resumeDownload(downloadID)
-            } catch {
-                print("[SeerAppDelegate] Failed to retry download: \(error)")
-            }
+    func didTapRetryDownload(downloadID: UUID) async {
+        do {
+            try await downloadManager?.retryDownload(downloadID)
+        } catch {
+            print("[SeerAppDelegate] Failed to retry download: \(error)")
         }
     }
 
     @MainActor
-    func didTapCancelDownload(downloadID: UUID) {
+    func didTapCancelDownload(downloadID: UUID) async {
         // Cancel/delete the failed download
-        Task {
-            do {
-                try await downloadManager?.cancelDownload(downloadID)
-            } catch {
-                print("[SeerAppDelegate] Failed to cancel download: \(error)")
-            }
+        do {
+            try await downloadManager?.cancelDownload(downloadID)
+        } catch {
+            print("[SeerAppDelegate] Failed to cancel download: \(error)")
         }
     }
 }
