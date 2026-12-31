@@ -358,11 +358,18 @@ public final class PiPPlaybackManager {
         guard let pipPlayer else { return nil }
         pipPlayer.pause()
         let closed = onPiPClosed
+        releaseSession(of: pipPlayer)
+        return closed?()
+    }
+
+    /// Ends the session only if it holds this player, without closing its owner,
+    /// which is about to replace the player.
+    public func releaseSession(of player: AVPlayer) {
+        guard player === pipPlayer else { return }
         #if canImport(UIKit)
             pipController?.player = nil
         #endif
         clearPlayer()
-        return closed?()
     }
 
     func handleRateChange(of playerID: ObjectIdentifier, reason: AVPlayer.RateDidChangeReason) {

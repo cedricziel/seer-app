@@ -170,6 +170,8 @@ public final class VideoPlayerViewModel {
     /// Load the media and prepare for playback
     func loadMedia(startPositionTicks: Int64 = 0) async {
         let generation = loadGeneration
+        // Releases this player first, so that ending the session below cannot stop this load.
+        teardownPlayer()
         // Only one video plays: report one still in Picture in Picture as stopped first.
         await PiPPlaybackManager.shared.endSession()?.waitBriefly()
         guard isCurrentLoad(generation) else { return }
@@ -182,7 +184,6 @@ public final class VideoPlayerViewModel {
         offlineDownloadID = nil
         playbackState = nil
         requestedStartTicks = startPositionTicks
-        teardownPlayer()
 
         // Check for local downloaded file first
         let download = await getLocalDownload()
@@ -447,6 +448,9 @@ public final class VideoPlayerViewModel {
         timeObserver = nil
         cancellables.removeAll()
         player?.pause()
+        if let player {
+            PiPPlaybackManager.shared.releaseSession(of: player)
+        }
         player = nil
         isPlaying = false
     }

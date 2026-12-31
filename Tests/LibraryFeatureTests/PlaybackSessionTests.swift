@@ -1,7 +1,9 @@
 import AVFoundation
+import AVKit
 import Foundation
 import JellyfinClient
 import os
+import PlaybackClient
 @testable import SeerApp
 import SeerCore
 import SwiftData
@@ -49,6 +51,7 @@ final class PlaybackSessionTests: XCTestCase {
     override func tearDown() async throws {
         model.stop()
         model = nil
+        PiPPlaybackManager.shared.clearPlayer()
         KeychainManager.shared.deleteServerCredentials(for: server.id)
         state = nil
         container = nil
@@ -91,6 +94,28 @@ final class PlaybackSessionTests: XCTestCase {
         try await waitUntil { PlaybackServerStub.requests(to: "PlaybackInfo").count == 2 }
     }
 
+    #if canImport(UIKit)
+        func testRetryReloadsWhenItsOwnPlayerIsInPictureInPicture() async throws {
+            try await load(seekingTo: 30)
+            try startPictureInPicture(of: model)
+
+            model.retry()
+
+            try await waitUntil { PlaybackServerStub.requests(to: "PlaybackInfo").count == 2 && self.model.isReady }
+            XCTAssertFalse(PiPPlaybackManager.shared.isInPictureInPicture(model.player))
+        }
+
+        private func startPictureInPicture(of model: VideoPlayerViewModel) throws {
+            try PiPPlaybackManager.shared.pipDidStart(
+                player: XCTUnwrap(model.player),
+                item: MediaItem(id: "movie", name: "Movie", type: .movie),
+                controller: AVPlayerViewController(),
+                delegate: PictureInPictureDelegate(),
+                onClosed: { model.stop() }
+            )
+        }
+    #endif
+
     /// Seeks only once the item is ready: AVPlayer never completes a seek on a failed item.
     private func load(seekingTo seconds: Double) async throws {
         await model.loadMedia()
@@ -117,6 +142,10 @@ final class PlaybackSessionTests: XCTestCase {
         throw CancellationError()
     }
 }
+
+#if canImport(UIKit)
+    private final class PictureInPictureDelegate: NSObject, AVPlayerViewControllerDelegate {}
+#endif
 
 private final class PlaybackServerStub: URLProtocol, @unchecked Sendable {
     struct Request: Sendable {
