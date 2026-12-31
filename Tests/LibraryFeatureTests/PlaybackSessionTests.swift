@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import Foundation
 import JellyfinClient
+import MediaPlayer
 import os
 import PlaybackClient
 @testable import SeerApp
@@ -92,6 +93,15 @@ final class PlaybackSessionTests: XCTestCase {
         model.retry()
 
         try await waitUntil { PlaybackServerStub.requests(to: "PlaybackInfo").count == 2 }
+    }
+
+    func testStopClearsNowPlaying() async {
+        await model.loadMedia()
+        XCTAssertNotNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
+
+        model.stop()
+
+        XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
     }
 
     #if canImport(UIKit)

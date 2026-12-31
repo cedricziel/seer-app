@@ -435,6 +435,7 @@ public final class VideoPlayerViewModel {
         stopProgressReporting()
         controlsHideTask?.cancel()
         teardownPlayer()
+        PiPPlaybackManager.shared.clearNowPlayingInfo(for: self)
         PlaybackAudioSession.shared.deactivate(for: self)
         return stopReport
     }
@@ -502,7 +503,8 @@ public final class VideoPlayerViewModel {
             duration: durationSeconds,
             elapsed: elapsed,
             rate: player.rate,
-            imageURL: imageURL
+            imageURL: imageURL,
+            owner: self
         )
     }
 
