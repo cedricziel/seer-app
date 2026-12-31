@@ -197,23 +197,11 @@ public extension JellyfinService {
     }
 
     func getSeasons(seriesId: String) async throws -> [MediaItem] {
-        try await getItems(
-            parentID: seriesId,
-            includeItemTypes: [.season],
-            sortBy: "IndexNumber",
-            limit: 100,
-            recursive: false
-        ).items
+        try await allChildren(of: seriesId, type: .season)
     }
 
     func getEpisodes(seasonId: String) async throws -> [MediaItem] {
-        try await getItems(
-            parentID: seasonId,
-            includeItemTypes: [.episode],
-            sortBy: "IndexNumber",
-            limit: 100,
-            recursive: false
-        ).items
+        try await allChildren(of: seasonId, type: .episode)
     }
 
     func getPerson(id: String) async throws -> PersonDetail {
@@ -321,6 +309,29 @@ private extension JellyfinService {
     func authenticatedUserID() throws -> String {
         guard let userID, accessToken != nil else { throw JellyfinError.notAuthenticated }
         return userID
+    }
+
+    /// Every child of one type, across all pages.
+    func allChildren(of parentID: String, type: MediaItem.MediaType) async throws -> [MediaItem] {
+        let pageSize = 100
+        var children: [MediaItem] = []
+        var seen: Set<String> = []
+        var startIndex = 0
+        while true {
+            try Task.checkCancellation()
+            let page = try await getItems(
+                parentID: parentID, includeItemTypes: [type], sortBy: "IndexNumber",
+                limit: pageSize, startIndex: startIndex, recursive: false
+            )
+            let new = page.items.filter { seen.insert($0.id).inserted }
+            children += new
+            startIndex += page.items.count
+            // Nothing new ends the loop whatever the total claims. A full page
+            // at the reported total may mean the total is too low.
+            if new.isEmpty || (startIndex >= page.totalRecordCount && page.items.count < pageSize) {
+                return children
+            }
+        }
     }
 
     func sdkValues<T: RawRepresentable>(_ values: [String]) throws -> [T] where T.RawValue == String {
