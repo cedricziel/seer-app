@@ -14,5 +14,69 @@
   "jellyfin/jellyfin-sdk-swift": {
     "version": "3.3.1",
     "reason": "Upstream JellyfinSocket optional existential syntax fails Swift 6.2 compilation; retain SDK 3.3.0."
+  },
+  "onevcat/Kingfisher": {
+    "version": "8.18.0",
+    "reason": "No security advisory; 8.17.0 and 8.18.0 change image processor cache keys. Take it with the next dependency refresh."
+  },
+  "open-telemetry/opentelemetry-swift": {
+    "version": "3.0.0",
+    "reason": "Major release; needs a migration with metric collection and export-gate checks (docs/dependencies.md)."
+  },
+  "open-telemetry/opentelemetry-swift-core": {
+    "version": "2.6.1",
+    "reason": "Move it together with the OpenTelemetry 3.0 migration."
+  },
+  "apple/swift-asn1": {
+    "version": "1.8.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-collections": {
+    "version": "1.7.8",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-distributed-tracing": {
+    "version": "1.8.0",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-http-structured-headers": {
+    "version": "1.7.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-http-types": {
+    "version": "1.9.0",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-log": {
+    "version": "1.18.0",
+    "reason": "Requires Swift 6.2.3; retain Swift 6.2 support."
+  },
+  "apple/swift-metrics": {
+    "version": "2.13.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-nio-http2": {
+    "version": "1.47.0",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-nio-ssl": {
+    "version": "2.39.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-nio-transport-services": {
+    "version": "1.28.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "apple/swift-system": {
+    "version": "1.9.1",
+    "reason": "No security advisory affects the pinned version; take it with the next dependency refresh."
+  },
+  "nicklockwood/SwiftFormat": {
+    "version": "0.64.8",
+    "reason": "Patch release; upgrade with its checksums and a formatting run of its own."
+  },
+  "seerr-team/seerr": {
+    "version": "3.5.2",
+    "reason": "Server security release. Its only API schema change is the watchlist POST, which the app does not call; regenerate with the next client update."
   }
 }

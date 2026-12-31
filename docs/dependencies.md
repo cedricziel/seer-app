@@ -28,9 +28,8 @@ compilation: the SDK view registry requires an explicit app histogram view.
 Keep dynamic diagnostics export gates and collection preferences intact. No durable
 offline span buffer or automatic URLSession instrumentation is enabled.
 
-Resolve with the declared minimum Swift toolchain. The locks retain Collections
-1.7.1, CustomDump 1.7.0, and XCTestDynamicOverlay 1.11.0 because their newer releases
-require Swift 6.4. Check every selected manifest before resolving with a newer compiler.
+Resolve with the declared minimum Swift toolchain. The locks retain CustomDump 1.7.0
+and XCTestDynamicOverlay 1.11.0 because their newer releases require Swift 6.4. Check every selected manifest before resolving with a newer compiler.
 
 SwiftLint 0.65.1 and SwiftFormat 0.64.1 introduce rules that fail existing source.
 Their older pins remain deliberate until a separate formatting change passes CI.
