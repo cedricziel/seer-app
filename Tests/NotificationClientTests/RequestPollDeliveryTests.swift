@@ -223,6 +223,75 @@ import XCTest
             XCTAssertFalse(completed)
         }
 
+        // MARK: - Requests resolved before they were first seen
+
+        func testNewDeclinedRequestNotifies() async throws {
+            try await poll([request(6)], [request(status: 3), request(6)])
+
+            XCTAssertEqual(bodies, [declinedBody])
+        }
+
+        func testNewAvailableRequestNotifies() async throws {
+            try await poll([request(6)], [request(status: 5, media: 5, approvedBy: 1), request(6)])
+
+            XCTAssertEqual(bodies, [availableBody])
+        }
+
+        func testNewRequestApprovedBySomeoneElseNotifies() async throws {
+            try await poll([request(6)], [request(status: 2, approvedBy: 2), request(6)])
+
+            XCTAssertEqual(bodies, [approvedBody])
+        }
+
+        func testNewAutoApprovedRequestDoesNotAnnounceApproval() async throws {
+            let autoApproved = request(status: 2, approvedBy: 1)
+
+            try await poll([request(6)], [autoApproved, request(6)], [autoApproved, request(6)])
+
+            XCTAssertTrue(bodies.isEmpty)
+        }
+
+        func testFirstPollWithoutRequestsStillEstablishesABaseline() async throws {
+            try await poll([], [request(status: 3)])
+
+            XCTAssertEqual(bodies, [declinedBody])
+        }
+
+        func testFirstPollStaysSilent() async throws {
+            try await poll([request(status: 3), request(8, status: 5, media: 5)])
+
+            XCTAssertTrue(bodies.isEmpty)
+        }
+
+        func testOlderRequestEnteringThePageStaysSilent() async throws {
+            try await poll([request(9)], [request(status: 3), request(9)])
+
+            XCTAssertTrue(bodies.isEmpty)
+        }
+
+        func testCacheFromBeforeTheMarkerStillRecognisesNewRequests() async throws {
+            try await NotificationStore(modelContainer: container).upsertCachedStatus(
+                requestID: 6, status: 1, mediaTitle: "Old", mediaType: "movie", serverID: "A", mediaStatus: 3
+            )
+
+            try await poll([request(status: 3), request(6)])
+
+            XCTAssertEqual(bodies, [declinedBody])
+        }
+
+        func testUndeliveredNewRequestIsRetried() async throws {
+            let poller = try makePoller([request(6)], [request(status: 3), request(6)])
+            await poller.poll()
+            center.addError = TestError()
+            await poller.poll()
+
+            center.addError = nil
+            await poller.poll()
+            await poller.poll()
+
+            XCTAssertEqual(bodies, [declinedBody])
+        }
+
         // MARK: - Helpers
 
         private func request(

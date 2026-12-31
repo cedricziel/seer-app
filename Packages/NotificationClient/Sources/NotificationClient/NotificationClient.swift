@@ -14,7 +14,7 @@ import SwiftData
 
 /// Create a model container for notifications (no CloudKit)
 var notificationSchema: Schema {
-    Schema([NotificationPreferences.self, CachedRequestStatus.self])
+    Schema([NotificationPreferences.self, CachedRequestStatus.self, RequestPollState.self])
 }
 
 public func createNotificationModelContainer() throws -> ModelContainer {

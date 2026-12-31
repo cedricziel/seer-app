@@ -124,4 +124,19 @@ final class NotificationStoreTests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         XCTAssertTrue(rows.first?.autoDownloadEnabled ?? false)
     }
+
+    func testHighestSeenRequestIsScopedToItsServerAndClearedWithIt() async throws {
+        try await store.saveHighestSeenRequestID(5, serverID: "A")
+        try await store.saveHighestSeenRequestID(9, serverID: "A")
+        try await store.saveHighestSeenRequestID(3, serverID: "B")
+
+        let first = try await store.fetchHighestSeenRequestID(serverID: "A")
+        try await store.deleteAllCachedStatuses(forServerID: "A")
+        let cleared = try await store.fetchHighestSeenRequestID(serverID: "A")
+        let other = try await store.fetchHighestSeenRequestID(serverID: "B")
+
+        XCTAssertEqual(first, 9)
+        XCTAssertNil(cleared)
+        XCTAssertEqual(other, 3)
+    }
 }

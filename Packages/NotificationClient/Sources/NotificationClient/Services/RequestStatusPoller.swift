@@ -140,13 +140,26 @@ public actor RequestStatusPoller {
             let cachedStatuses = try await store.fetchAllCachedStatuses(forServerID: serverID)
             let cachedByID = Dictionary(cachedStatuses.map { ($0.requestID, $0) }) { first, _ in first }
 
+            let newestID = response.results.map(\.id).max() ?? 0
+            let marker = try await store.fetchHighestSeenRequestID(serverID: serverID)
+            // Rows cached before the marker existed also prove an earlier poll.
+            let highestSeen = marker ?? cachedByID.keys.max()
+            if marker == nil {
+                // Saved before any request is cached, so that an interrupted first poll stays silent.
+                try await store.saveHighestSeenRequestID(highestSeen ?? newestID, serverID: serverID)
+            }
+
             lookedUpTitles = [:]
             for request in response.results {
                 // Delivery and upserts suspend; a stop in the meantime must end the poll
                 guard !isInterrupted else { return false }
-                try await process(request, cached: cachedByID[request.id])
+                let cached = cachedByID[request.id]
+                let isNew = cached == nil && request.id > highestSeen ?? .max
+                try await process(request, cached: cached, isNew: isNew)
             }
-            return !isInterrupted
+            guard !isInterrupted else { return false }
+            try await store.saveHighestSeenRequestID(max(highestSeen ?? 0, newestID), serverID: serverID)
+            return true
         } catch {
             print("[RequestStatusPoller] Poll failed: \(error)")
             return false
@@ -164,9 +177,14 @@ public actor RequestStatusPoller {
 
     /// The cached statuses only move once the request's changes are delivered or
     /// suppressed, so that anything else is detected again by the next poll.
-    private func process(_ request: MediaRequest, cached: CachedRequestStatusSnapshot?) async throws {
+    private func process(
+        _ request: MediaRequest,
+        cached: CachedRequestStatusSnapshot?,
+        isNew: Bool
+    ) async throws {
         let knownTitle = Self.genuineTitle(request.media.displayTitle) ?? Self.genuineTitle(cached?.mediaTitle)
         let baseline = cached.map { Baseline(status: $0.status, mediaStatus: $0.mediaStatus) }
+            ?? (isNew ? Baseline.unseen : nil)
         let changes = baseline.map { Self.detectChanges(since: $0, in: request, title: knownTitle) } ?? []
         let handled = await deliver(changes, for: request)
 
@@ -237,6 +255,12 @@ public actor RequestStatusPoller {
     // MARK: - Change Detection
 
     private struct Baseline {
+        /// What a request created since the last poll is compared with.
+        static let unseen = Baseline(
+            status: MediaRequest.RequestStatus.pending.rawValue,
+            mediaStatus: MediaRequest.MediaAvailabilityStatus.unknown.rawValue
+        )
+
         let status: Int
         let mediaStatus: Int?
 
@@ -278,7 +302,7 @@ public actor RequestStatusPoller {
 
     // MARK: - Cleanup
 
-    /// Clear all cached statuses for this server
+    /// Forgets this server, so that the next poll is a silent first poll
     public func clearCache() async {
         try? await store.deleteAllCachedStatuses(forServerID: serverID)
     }
