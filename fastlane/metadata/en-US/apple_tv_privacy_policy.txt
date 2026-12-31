@@ -6,7 +6,7 @@ Server credentials are stored in the system Keychain and synced via iCloud Keych
 
 Diagnostics are enabled by default on the basis of our legitimate interest under GDPR Article 6(1)(f) in maintaining app stability and performance. Existing opt-outs are preserved. Reports include crash details, performance measurements, onboarding diagnostic events, device model, OS and app versions, and a random installation ID. This ID is stored locally in Keychain without iCloud sync and may survive reinstallation. Reports are pseudonymous, are retained for 30 days, and are not used for advertising or cross-service tracking.
 
-You can object at any time by turning off crash reports and performance data in Server Management > Privacy & Diagnostics without losing app functionality. New exports stop; in-flight requests may finish. Disabling diagnostics does not delete the local ID or reports already received. Contact us for access, restriction, or deletion requests and include the Diagnostics ID from Privacy settings if available. You can complain to your data-protection supervisory authority.
+You can object at any time by turning off crash reports and performance data in Settings > Privacy & Diagnostics without losing app functionality. New exports stop; in-flight requests may finish. Disabling diagnostics does not delete the local ID or reports already received. Contact us for access, restriction, or deletion requests and include the Diagnostics ID from Privacy settings if available. You can complain to your data-protection supervisory authority.
 
 The app contains no third-party SDKs for advertising, analytics, or behavioral tracking.
 

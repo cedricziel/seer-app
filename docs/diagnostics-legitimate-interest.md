@@ -53,7 +53,7 @@ backend access to diagnostics work, prohibit joining with account or advertising
 data, and review captured fields when instrumentation changes.
 
 Crash and performance controls are independent, device-local, and available in
-Server Management > Privacy & Diagnostics. Disabling a category stops new events
+Settings > Privacy & Diagnostics. Disabling a category stops new events
 and drops its subsequent export batches. Requests already in flight may finish.
 No durable offline span buffering is used. Disabling both does not impair media
 functionality. Settings display the current Diagnostics ID, when available, so

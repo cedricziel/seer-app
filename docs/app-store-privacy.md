@@ -3,7 +3,7 @@
 Diagnostics are enabled by default under the controller's documented
 [legitimate-interest assessment](diagnostics-legitimate-interest.md). Existing
 opt-outs remain disabled. There is no upfront consent sheet. Users can disable
-crash and performance reporting independently in Server Management > Privacy &
+crash and performance reporting independently in Settings > Privacy &
 Diagnostics, without losing app functionality.
 
 ## Data collected
