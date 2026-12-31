@@ -5,18 +5,33 @@ import XCTest
 /// `SeerApp` cannot start if the notification store fails to open, so a schema
 /// change must migrate stores written by earlier releases.
 final class NotificationStoreMigrationTests: XCTestCase {
-    func testStoreFromThePreviousSchemaOpensAndKeepsItsRows() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var directory: URL!
+    private var url: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let url = directory.appendingPathComponent("Notifications.store")
+        url = directory.appendingPathComponent("Notifications.store")
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    /// Covers the container the app ships with, not only the schema the tests build.
+    func testAppContainerStoresThePollState() async throws {
+        let store = try NotificationStore(modelContainer: createNotificationModelContainer(url: url))
+
+        try await store.saveHighestSeenRequestID(7, serverID: "A")
+
+        let saved = try await store.fetchHighestSeenRequestID(serverID: "A")
+        XCTAssertEqual(saved, 7)
+    }
+
+    func testStoreFromThePreviousSchemaOpensAndKeepsItsRows() async throws {
         try writePreviousStore(at: url)
 
-        let container = try ModelContainer(
-            for: notificationSchema,
-            configurations: [ModelConfiguration(schema: notificationSchema, url: url, cloudKitDatabase: .none)]
-        )
-        let store = NotificationStore(modelContainer: container)
+        let store = try NotificationStore(modelContainer: createNotificationModelContainer(url: url))
 
         let cached = try await store.fetchCachedStatus(requestID: 7, serverID: "A")
         XCTAssertEqual(cached?.mediaTitle, "Title")

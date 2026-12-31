@@ -12,25 +12,27 @@ import SwiftData
 
 // MARK: - SwiftData Container
 
-/// Create a model container for notifications (no CloudKit)
 var notificationSchema: Schema {
     Schema([NotificationPreferences.self, CachedRequestStatus.self, RequestPollState.self])
 }
 
-public func createNotificationModelContainer() throws -> ModelContainer {
-    let schema = Schema([
-        NotificationPreferences.self,
-        CachedRequestStatus.self
-    ])
+/// Create a model container for notifications (no CloudKit)
+/// - Parameter url: Store location. Defaults to the app's notification store.
+public func createNotificationModelContainer(url: URL? = nil) throws -> ModelContainer {
+    let schema = notificationSchema
 
-    let configuration = ModelConfiguration(
-        "Notifications",
-        schema: schema,
-        isStoredInMemoryOnly: false,
-        allowsSave: true,
-        groupContainer: .none, // Per-device, no shared container
-        cloudKitDatabase: .none // No CloudKit sync
-    )
+    let configuration = if let url {
+        ModelConfiguration("Notifications", schema: schema, url: url, cloudKitDatabase: .none)
+    } else {
+        ModelConfiguration(
+            "Notifications",
+            schema: schema,
+            isStoredInMemoryOnly: false,
+            allowsSave: true,
+            groupContainer: .none, // Per-device, no shared container
+            cloudKitDatabase: .none // No CloudKit sync
+        )
+    }
 
     return try ModelContainer(for: schema, configurations: [configuration])
 }
