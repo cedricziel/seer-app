@@ -120,6 +120,10 @@ struct SeerApp: App {
         } catch {
             print("Failed to initialize DownloadManager: \(error)")
         }
+
+        // Siri and Shortcuts can launch the app without a window, so the
+        // handlers cannot wait for a view's `.task`.
+        IntentSeams.install(appState: state, downloadManager: appDelegate.downloadManager)
     }
 
     var body: some Scene {
@@ -240,16 +244,6 @@ struct SeerApp: App {
 
         // Set app delegate as action delegate
         notifManager.actionDelegate = appDelegate
-
-        // Install production implementations for the App Intent test
-        // seams (RequestMediaIntent.submitter, SearchMediaIntent.
-        // discoverSupplement, MarkAsWatchedIntent.updater,
-        // DownloadForOfflineIntent.enqueuer). Replaces the defaults
-        // that throw `serverNotReachable`.
-        IntentSeams.install(
-            appState: appState,
-            downloadManager: downloadManager
-        )
 
         // Setup request status poller for the active server (if any)
         appDelegate.requestPolling?.startPolling()
