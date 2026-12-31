@@ -57,8 +57,7 @@
   `CommandGroup(.replacing: .sidebar)` with five tab buttons each with
   `keyboardShortcut("1"..."5")` wired to `TabSelection`.
   On main: no `Commands` builder. Zero-sized buttons in `MainTabView` bind
-  ⌘1–⌘5, but ⌘4 selects Requests and ⌘5 selects Downloads, the reverse of the
-  proposal and of the tab bar order.
+  ⌘1–⌘5 in the order of the proposal and the tab bar.
 - [ ] 3.3 Add `@FocusState searchFieldFocused` in `SearchView`, bind
   via `searchFocused(_:)`; expose ⌘F via `CommandGroup` that calls
   `tabSelection.requestSearchFocus()`. Active surface observes and
