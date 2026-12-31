@@ -1,6 +1,3 @@
-#if os(iOS)
-    import BackgroundTasks
-#endif
 import Combine
 import DownloadClient
 import JellyfinClient
@@ -26,9 +23,6 @@ struct SeerApp: App {
     @State private var downloadManager: DownloadManager?
     @State private var notificationManager: NotificationManager?
     @State private var downloadNotificationService: DownloadNotificationService?
-    @State private var requestNotificationService: RequestNotificationService?
-    @State private var requestStatusPoller: RequestStatusPoller?
-    @State private var requestPollingTask: Task<Void, Never>?
     #if !os(tvOS)
         @State private var spotlightIndexer: SpotlightIndexer?
     #endif
@@ -99,14 +93,16 @@ struct SeerApp: App {
         // `application(_:didFinishLaunchingWithOptions:)` returns, otherwise a
         // notification tap that cold-launches the app is never delivered.
         let notifManager = NotificationManager(modelContainer: notificationModelContainer)
-        appDelegate.requestPollingAllowed = { [weak state] in
-            guard let state else { return false }
-            return state.isAuthenticated && state.activeServerKey != nil
-                && state.jellyseerrServerURL != nil && state.jellyseerrAPIKey != nil
-        }
         notifManager.actionDelegate = appDelegate
         notifManager.setup()
         _notificationManager = State(initialValue: notifManager)
+
+        // Set up here because a background launch never runs the view's `.task`.
+        appDelegate.requestPolling = RequestPollingCoordinator(
+            appState: state,
+            notificationManager: notifManager,
+            modelContainer: notificationModelContainer
+        )
 
         // Create the download manager synchronously at launch so it owns the
         // background URLSession delegate before iOS delivers any
@@ -142,6 +138,10 @@ struct SeerApp: App {
                 }
                 .onChange(of: appState.activeServerID) { _, _ in
                     configureServicesCredentials()
+                }
+                .onChange(of: appState.serviceConfigurationID) { _, _ in
+                    // Covers connecting or editing Jellyseerr on the active server.
+                    appDelegate.requestPolling?.startPolling()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ServerDeletionEvent.deleted)) { notification in
                     guard let serverID = ServerDeletionEvent.serverID(from: notification) else { return }
@@ -189,7 +189,7 @@ struct SeerApp: App {
         downloadManager?.configure(from: appState)
         syncDownloadedPlaybackProgress()
 
-        configureRequestPolling()
+        appDelegate.requestPolling?.startPolling()
     }
 
     @MainActor
@@ -215,44 +215,6 @@ struct SeerApp: App {
                     try await service.markAsPlayed(itemId: progress.itemID)
                 }
             }
-        }
-    }
-
-    @MainActor
-    private func configureRequestPolling() {
-        requestPollingTask?.cancel()
-        requestPollingTask = nil
-        requestNotificationService?.retire()
-        requestNotificationService = nil
-        let previous = requestStatusPoller
-        requestStatusPoller = nil
-        appDelegate.requestStatusPoller = nil
-        #if os(iOS)
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: SeerAppDelegate.requestPollTaskIdentifier)
-        #endif
-        Task { await previous?.retire() }
-
-        guard appState.isAuthenticated, let serverKey = appState.activeServerKey,
-              let url = appState.jellyseerrServerURL, let apiKey = appState.jellyseerrAPIKey,
-              let notificationManager
-        else { return }
-        let state = appState
-        let service = RequestNotificationService(notificationManager: notificationManager) {
-            state.isAuthenticated && state.activeServerKey == serverKey
-        }
-        let poller = RequestStatusPoller(
-            modelContainer: notificationModelContainer,
-            notificationService: service,
-            serverID: serverKey
-        )
-        requestNotificationService = service
-        requestStatusPoller = poller
-        appDelegate.requestStatusPoller = poller
-        requestPollingTask = Task {
-            guard !Task.isCancelled else { return }
-            await poller.configure(serverURL: url, apiKey: apiKey)
-            guard !Task.isCancelled else { return }
-            await poller.startPolling()
         }
     }
 
@@ -296,7 +258,7 @@ struct SeerApp: App {
         )
 
         // Setup request status poller for the active server (if any)
-        configureRequestPolling()
+        appDelegate.requestPolling?.startPolling()
     }
 
     /// Configures Kingfisher image cache with appropriate limits
