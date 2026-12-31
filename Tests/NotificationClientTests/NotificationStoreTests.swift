@@ -11,7 +11,7 @@ final class NotificationStoreTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
+        let schema = notificationSchema
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         store = NotificationStore(modelContainer: container)

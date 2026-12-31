@@ -9,7 +9,7 @@ final class RequestPollingRetirementTests: XCTestCase {
         let calls = PollCalls()
         let poller = RequestStatusPoller(
             modelContainer: container, serverID: "A",
-            fetchRequests: { try await calls.fetch() }, notify: { _, _ in }
+            fetchRequests: { try await calls.fetch() }, notify: { _, _, _ in .delivered }
         )
         await poller.retire()
         try await poller.configure(serverURL: XCTUnwrap(URL(string: "https://unused.invalid")), apiKey: "test-key")
@@ -26,7 +26,7 @@ final class RequestPollingRetirementTests: XCTestCase {
         let source = SuspendedPoll()
         let poller = RequestStatusPoller(
             modelContainer: container, serverID: "A",
-            fetchRequests: { await source.fetch() }, notify: { _, _ in await source.notify() }
+            fetchRequests: { await source.fetch() }, notify: { _, _, _ in await source.notify() }
         )
         let task = Task { await poller.poll() }
         await source.waitForFetch()
@@ -41,9 +41,9 @@ final class RequestPollingRetirementTests: XCTestCase {
     }
 
     private func makeContainer() throws -> ModelContainer {
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
-        return try ModelContainer(
-            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+        try ModelContainer(
+            for: notificationSchema,
+            configurations: [ModelConfiguration(schema: notificationSchema, isStoredInMemoryOnly: true)]
         )
     }
 
@@ -51,7 +51,7 @@ final class RequestPollingRetirementTests: XCTestCase {
         let json = """
         {"pageInfo":{"pages":1,"pageSize":50,"results":1,"page":1},"results":[
         {"id":7,"status":2,"createdAt":"2026-01-01","updatedAt":"2026-01-01","type":"movie",
-        "is4k":false,"media":{"id":42,"status":5,"title":"Title"},"requestedBy":{"id":1}}]}
+        "is4k":false,"media":{"id":42,"tmdbId":550,"status":5},"requestedBy":{"id":1}}]}
         """
         return try JSONDecoder().decode(RequestsResponse.self, from: Data(json.utf8))
     }
@@ -94,7 +94,8 @@ private actor SuspendedPoll {
         continuation = nil
     }
 
-    func notify() {
+    func notify() -> NotificationDeliveryOutcome {
         notifications += 1
+        return .delivered
     }
 }

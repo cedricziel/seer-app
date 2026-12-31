@@ -5,7 +5,10 @@ import SwiftData
 /// Actor that polls for request status changes and triggers notifications
 public actor RequestStatusPoller {
     private let store: NotificationStore
-    private let notify: @Sendable ([RequestStatusChange], String) async -> Void
+    typealias Delivery = @Sendable (
+        RequestStatusChange, String, @escaping @Sendable () async -> String?
+    ) async -> NotificationDeliveryOutcome
+    private let notify: Delivery
     private let fetchRequests: (@Sendable () async throws -> RequestsResponse)?
     /// Configuration ID of the server this poller watches. `nonisolated` so
     /// the app can compare it synchronously when deciding whether to
@@ -30,9 +33,7 @@ public actor RequestStatusPoller {
         serverID: String
     ) {
         store = NotificationStore(modelContainer: modelContainer)
-        notify = { changes, serverID in
-            await notificationService.notifyRequestStatusChanges(changes, serverID: serverID)
-        }
+        notify = Self.delivery(through: notificationService)
         fetchRequests = nil
         self.serverID = serverID
     }
@@ -41,12 +42,16 @@ public actor RequestStatusPoller {
         modelContainer: ModelContainer,
         serverID: String,
         fetchRequests: @escaping @Sendable () async throws -> RequestsResponse,
-        notify: @escaping @Sendable ([RequestStatusChange], String) async -> Void
+        notify: @escaping Delivery
     ) {
         store = NotificationStore(modelContainer: modelContainer)
         self.serverID = serverID
         self.fetchRequests = fetchRequests
         self.notify = notify
+    }
+
+    static func delivery(through service: RequestNotificationService) -> Delivery {
+        { await service.notifyRequestStatusChanged($0, serverID: $1, resolveTitle: $2) }
     }
 
     // MARK: - Configuration
@@ -111,7 +116,7 @@ public actor RequestStatusPoller {
                 // Each upsert suspends; a stop in the meantime must end the poll
                 guard !isStopped else { return false }
                 let currentStatus = request.status.rawValue
-                let title = request.media.displayTitle ?? "Unknown"
+                let title = request.media.displayTitle ?? ""
 
                 let mediaStatus = request.is4k ? request.media.status4k : request.media.status
 
@@ -131,7 +136,9 @@ public actor RequestStatusPoller {
 
             // Send notifications for changes (unless retired mid-poll)
             if !changes.isEmpty, !isStopped {
-                await notify(changes, serverID)
+                for change in changes {
+                    _ = await notify(change, serverID) { nil }
+                }
             }
             return true
         } catch {
@@ -155,7 +162,7 @@ public actor RequestStatusPoller {
         cached: CachedRequestStatusSnapshot,
         request: MediaRequest
     ) -> [RequestStatusChange] {
-        let title = request.media.displayTitle ?? "Unknown"
+        let title = request.media.displayTitle
         var changes: [RequestStatusChange] = []
         if cached.status == MediaRequest.RequestStatus.pending.rawValue {
             if request.status == .approved {

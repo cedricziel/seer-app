@@ -13,6 +13,10 @@ import SwiftData
 // MARK: - SwiftData Container
 
 /// Create a model container for notifications (no CloudKit)
+var notificationSchema: Schema {
+    Schema([NotificationPreferences.self, CachedRequestStatus.self])
+}
+
 public func createNotificationModelContainer() throws -> ModelContainer {
     let schema = Schema([
         NotificationPreferences.self,

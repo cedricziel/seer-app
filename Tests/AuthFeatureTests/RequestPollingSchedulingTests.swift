@@ -148,7 +148,7 @@ final class RequestPollingSchedulingTests: XCTestCase {
             modelContainer: container,
             serverID: "server",
             fetchRequests: { throw URLError(.notConnectedToInternet) },
-            notify: { _, _ in }
+            notify: { _, _, _ in .delivered }
         )
 
         let success = await poller.poll()

@@ -78,9 +78,8 @@ final class RequestNotificationLifecycleTests: XCTestCase {
         center: InMemoryNotificationCenter,
         isSessionActive: @escaping @MainActor () -> Bool = { true }
     ) throws -> RequestNotificationService {
-        let schema = Schema([NotificationPreferences.self, CachedRequestStatus.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
+        let config = ModelConfiguration(schema: notificationSchema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: notificationSchema, configurations: [config])
         let manager = NotificationManager(modelContainer: container, notificationCenter: center)
         return RequestNotificationService(notificationManager: manager, isSessionActive: isSessionActive)
     }
