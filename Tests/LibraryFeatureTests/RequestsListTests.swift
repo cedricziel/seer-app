@@ -84,6 +84,33 @@ final class RequestsListTests: XCTestCase {
         XCTAssertEqual(cached()?.title, "Movie 1")
     }
 
+    func testServerSwitchDoesNotWaitForTheOldServersTitles() async {
+        let api = PagedRequestService(count: 1)
+        var serverID = UUID()
+        let model = RequestsViewModel(appState: AppState(), service: api, serverIdentity: { serverID })
+        let oldLookup = expectation(description: "Old server lookup started")
+        var releaseOldLookup: CheckedContinuation<Void, Never>?
+        api.beforeDetails = {
+            await withCheckedContinuation {
+                releaseOldLookup = $0
+                oldLookup.fulfill()
+            }
+        }
+        await model.loadRequests()
+        await fulfillment(of: [oldLookup], timeout: 10)
+
+        let newLookup = expectation(description: "New server lookup started")
+        api.beforeDetails = { newLookup.fulfill() }
+        serverID = UUID()
+        await model.handleActiveServerChange()
+        model.stopAutoRefresh()
+
+        await fulfillment(of: [newLookup], timeout: 10)
+        releaseOldLookup?.resume()
+        await model.detailsTask?.value
+        XCTAssertEqual(model.requests.map { model.displayTitle(for: $0) }, ["Movie 1"])
+    }
+
     // MARK: - Helpers
 
     private func makeModel(state: AppState = AppState(), api: PagedRequestService) -> RequestsViewModel {
@@ -98,6 +125,7 @@ private final class PagedRequestService: RequestService {
     let count: Int
     var tmdbID: (Int) -> Int = { $0 }
     var type: (Int) -> String = { _ in "movie" }
+    var beforeDetails: () async -> Void = {}
 
     init(count: Int) {
         self.count = count
@@ -124,7 +152,8 @@ private final class PagedRequestService: RequestService {
     }
 
     func getMovieDetails(tmdbId: Int) async throws -> MovieDetails {
-        try decode(["id": tmdbId, "title": "Movie \(tmdbId)"])
+        await beforeDetails()
+        return try decode(["id": tmdbId, "title": "Movie \(tmdbId)"])
     }
 
     func getTVDetails(tmdbId: Int) async throws -> TVDetails {

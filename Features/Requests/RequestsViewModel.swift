@@ -197,10 +197,17 @@ public final class RequestsViewModel: ObservableObject {
         currentSkip = 0
         hasMoreItems = true
         requests = []
-        mediaTitles = [:]
-        mediaPosterPaths = [:]
+        discardMediaDetails()
         await loadRequests()
         startAutoRefresh()
+    }
+
+    /// Also ends the old server's lookup, so the new server's titles don't wait for it.
+    private func discardMediaDetails() {
+        detailsTask?.cancel()
+        detailsTask = nil
+        mediaTitles = [:]
+        mediaPosterPaths = [:]
     }
 
     // MARK: - Public Methods
@@ -211,8 +218,7 @@ public final class RequestsViewModel: ObservableObject {
             requests = []
             visibleScope = nil
             requestIdentity = UUID()
-            mediaTitles = [:]
-            mediaPosterPaths = [:]
+            discardMediaDetails()
         }
         invalidateLoads()
         guard let service = jellyseerrService, let scope = currentScope else {
