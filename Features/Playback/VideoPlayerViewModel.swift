@@ -34,6 +34,7 @@ public final class VideoPlayerViewModel {
     private let item: MediaItem
     private let appState: AppState
     private var playbackService: PlaybackService?
+    private let audioSession: PlaybackAudioSession
     private var streamInfo: StreamInfo?
     private var playbackState: PlaybackState?
     private var requestedStartTicks: Int64 = 0
@@ -80,8 +81,10 @@ public final class VideoPlayerViewModel {
         existingPlayer: AVPlayer? = nil,
         downloadManager: (any DownloadPlaybackManaging)? = nil,
         downloadServerID: String? = nil,
-        sessionConfiguration: URLSessionConfiguration? = nil
+        sessionConfiguration: URLSessionConfiguration? = nil,
+        audioSession: PlaybackAudioSession = .shared
     ) {
+        self.audioSession = audioSession
         self.item = item
         self.appState = appState
         self.downloadManager = downloadManager
@@ -94,7 +97,7 @@ public final class VideoPlayerViewModel {
             isReady = true
             isBuffering = false
             hasReportedStart = true
-            setupAudioSession()
+            audioSession.activate(for: self)
             Self.configureForExternalPlayback(existingPlayer)
             observePlayer(existingPlayer)
             updateNowPlayingInfo(player: existingPlayer)
@@ -172,10 +175,11 @@ public final class VideoPlayerViewModel {
         let generation = loadGeneration
         // Releases this player first, so that ending the session below cannot stop this load.
         teardownPlayer()
+        // Joins the audio session first, so that ending another player never leaves it empty.
+        audioSession.activate(for: self)
         // Only one video plays: report one still in Picture in Picture as stopped first.
         await PiPPlaybackManager.shared.endSession()?.waitBriefly()
         guard isCurrentLoad(generation) else { return }
-        setupAudioSession()
         isBuffering = true
         errorMessage = nil
         isReady = false
@@ -435,6 +439,8 @@ public final class VideoPlayerViewModel {
         stopProgressReporting()
         controlsHideTask?.cancel()
         teardownPlayer()
+        PiPPlaybackManager.shared.clearNowPlayingInfo(for: self)
+        audioSession.deactivate(for: self)
         return stopReport
     }
 
@@ -456,17 +462,6 @@ public final class VideoPlayerViewModel {
     }
 
     // MARK: - Private Methods
-
-    private func setupAudioSession() {
-        #if os(iOS) || os(tvOS)
-            do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                try AVAudioSession.sharedInstance().setActive(true)
-            } catch {
-                // Audio session setup failed, playback may not work in background
-            }
-        #endif
-    }
 
     /// Enables AirPlay / external-screen playback on the given player. iOS only;
     /// `AVRoutePickerView` and external-display playback are not available on tvOS.
@@ -512,7 +507,8 @@ public final class VideoPlayerViewModel {
             duration: durationSeconds,
             elapsed: elapsed,
             rate: player.rate,
-            imageURL: imageURL
+            imageURL: imageURL,
+            owner: self
         )
     }
 

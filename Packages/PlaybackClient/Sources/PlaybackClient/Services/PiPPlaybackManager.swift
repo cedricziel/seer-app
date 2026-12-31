@@ -58,6 +58,7 @@ public final class PiPPlaybackManager {
 
     /// Image URL for the current item's artwork (used for Now Playing info)
     private var artworkURL: URL?
+    private var nowPlayingOwner: ObjectIdentifier?
     private var artworkGeneration = UUID()
 
     private let artworkLoader: @Sendable (URL) async throws -> Data
@@ -397,12 +398,14 @@ public final class PiPPlaybackManager {
     ///   - elapsed: Current playback position in seconds
     ///   - rate: Current playback rate (0 = paused, 1 = playing)
     ///   - imageURL: Optional URL for the artwork image
+    ///   - owner: The player publishing the info, which alone may clear it
     public func updateNowPlayingInfo(
         for item: MediaItem,
         duration: Double?,
         elapsed: Double,
         rate: Float,
-        imageURL: URL?
+        imageURL: URL?,
+        owner: AnyObject? = nil
     ) {
         print("[PiPManager] Updating Now Playing info for: \(item.name)")
 
@@ -437,6 +440,7 @@ public final class PiPPlaybackManager {
         nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = rate
 
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
+        nowPlayingOwner = owner.map(ObjectIdentifier.init)
 
         // Store artwork URL and fetch it asynchronously
         artworkTask?.cancel()
@@ -461,13 +465,19 @@ public final class PiPPlaybackManager {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    /// Clears Now Playing info
+    /// Clears Now Playing info unless another player has published its own since.
+    public func clearNowPlayingInfo(for owner: AnyObject) {
+        guard nowPlayingOwner == ObjectIdentifier(owner) else { return }
+        clearNowPlayingInfo()
+    }
+
     private func clearNowPlayingInfo() {
         print("[PiPManager] Clearing Now Playing info")
         artworkTask?.cancel()
         artworkTask = nil
         artworkGeneration = UUID()
         artworkURL = nil
+        nowPlayingOwner = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
