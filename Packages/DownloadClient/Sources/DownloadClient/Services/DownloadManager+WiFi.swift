@@ -18,8 +18,8 @@ public extension DownloadManager {
 
         // Existing background requests retain their original cellular policy.
         await pauseDownloadsForWiFi()
-        let isOnWiFi = await queue.isWiFiConnected
-        if !enabled || isOnWiFi {
+        let isAllowedNetwork = await queue.allowsWiFiOnlyTransfers
+        if !enabled || isAllowedNetwork {
             await resumeWiFiWaitingDownloads()
         }
         if !wasPaused {
@@ -70,14 +70,13 @@ public extension DownloadManager {
     }
 
     /// Handle network status changes
-    internal func handleNetworkStatusChanged(isConnected: Bool, isOnWiFi: Bool) async {
+    internal func handleNetworkStatusChanged(isConnected: Bool, allowsWiFiOnly: Bool) async {
         guard wifiOnlyEnabled else { return }
 
-        if isConnected, isOnWiFi {
-            // WiFi available - resume waiting downloads
+        if isConnected, allowsWiFiOnly {
             await resumeWiFiWaitingDownloads()
-        } else if isConnected, !isOnWiFi {
-            // On cellular - pause downloads for WiFi
+        } else if isConnected {
+            // Blocked network such as cellular - pause downloads for WiFi
             await pauseDownloadsForWiFi()
         }
     }

@@ -120,9 +120,11 @@ public final class DownloadManager {
 
         // Set up network status change callback
         Task { [weak self] in
-            await self?.queue.setOnNetworkStatusChanged { [weak self] isConnected, isOnWiFi in
+            await self?.queue.setOnNetworkStatusChanged { [weak self] isConnected, allowsWiFiOnly in
                 Task { @MainActor [weak self] in
-                    await self?.handleNetworkStatusChanged(isConnected: isConnected, isOnWiFi: isOnWiFi)
+                    await self?.handleNetworkStatusChanged(
+                        isConnected: isConnected, allowsWiFiOnly: allowsWiFiOnly
+                    )
                 }
             }
         }

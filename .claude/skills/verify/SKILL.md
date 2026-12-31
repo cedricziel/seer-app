@@ -23,7 +23,8 @@ For PiP restoration changes, run `.claude/skills/verify/scripts/pip-tests.sh SIM
 For download changes, run `DownloadClientTests/DownloadRegressionTests` and
 `LibraryFeatureTests/EpisodeDownloadActionTests` on the disposable simulator.
 They cover episode retry and cancellation actions, unknown content lengths, and
-completed file sizes. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
+completed file sizes. `DownloadClientTests/DownloadNetworkPolicyTests` covers which network
+paths the WiFi-only setting allows. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
 storage. Do not instantiate the production background session in these fixtures.
 
 For download notifications or background relaunch changes, also run
