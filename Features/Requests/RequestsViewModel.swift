@@ -17,6 +17,7 @@ protocol RequestService: AnyObject, Sendable {
     func declineRequest(id: Int) async throws -> MediaRequest
     func getMovieDetails(tmdbId: Int) async throws -> MovieDetails
     func getTVDetails(tmdbId: Int) async throws -> TVDetails
+    func verifyAuth() async throws -> UserInfo
 }
 
 extension JellyseerrService: RequestService {}
@@ -209,6 +210,7 @@ public final class RequestsViewModel: ObservableObject {
                 isLoading = false
             }
         }
+        async let permissions: Void = loadPermissionsIfNeeded(service: service, scope: scope)
         do {
             let response = try await service.getRequests(
                 take: pageSize, skip: 0, filter: scope.filter.apiFilter, sort: scope.sort.apiSort
@@ -219,6 +221,19 @@ public final class RequestsViewModel: ObservableObject {
         } catch {
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
+        }
+        await permissions
+    }
+
+    /// Discover and Search also load these, but Requests can be the first tab opened.
+    private func loadPermissionsIfNeeded(service: any RequestService, scope: Scope) async {
+        guard appState.jellyseerrUserPermissions == 0 else { return }
+        do {
+            let user = try await service.verifyAuth()
+            guard appState.serviceConfigurationID == scope.configurationID else { return }
+            appState.setJellyseerrPermissions(user.permissions)
+        } catch {
+            Self.logger.debug("Failed to load Jellyseerr permissions: \(error.localizedDescription)")
         }
     }
 
