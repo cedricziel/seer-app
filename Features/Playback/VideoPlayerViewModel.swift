@@ -94,7 +94,7 @@ public final class VideoPlayerViewModel {
             isReady = true
             isBuffering = false
             hasReportedStart = true
-            setupAudioSession()
+            PlaybackAudioSession.shared.activate(for: self)
             Self.configureForExternalPlayback(existingPlayer)
             observePlayer(existingPlayer)
             updateNowPlayingInfo(player: existingPlayer)
@@ -175,7 +175,7 @@ public final class VideoPlayerViewModel {
         // Only one video plays: report one still in Picture in Picture as stopped first.
         await PiPPlaybackManager.shared.endSession()?.waitBriefly()
         guard isCurrentLoad(generation) else { return }
-        setupAudioSession()
+        PlaybackAudioSession.shared.activate(for: self)
         isBuffering = true
         errorMessage = nil
         isReady = false
@@ -435,6 +435,7 @@ public final class VideoPlayerViewModel {
         stopProgressReporting()
         controlsHideTask?.cancel()
         teardownPlayer()
+        PlaybackAudioSession.shared.deactivate(for: self)
         return stopReport
     }
 
@@ -456,17 +457,6 @@ public final class VideoPlayerViewModel {
     }
 
     // MARK: - Private Methods
-
-    private func setupAudioSession() {
-        #if os(iOS) || os(tvOS)
-            do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                try AVAudioSession.sharedInstance().setActive(true)
-            } catch {
-                // Audio session setup failed, playback may not work in background
-            }
-        #endif
-    }
 
     /// Enables AirPlay / external-screen playback on the given player. iOS only;
     /// `AVRoutePickerView` and external-display playback are not available on tvOS.
