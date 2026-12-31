@@ -18,10 +18,7 @@ public extension DownloadManager {
 
         // Existing background requests retain their original cellular policy.
         await pauseDownloadsForWiFi()
-        let isAllowedNetwork = await queue.allowsWiFiOnlyTransfers
-        if !enabled || isAllowedNetwork {
-            await resumeWiFiWaitingDownloads()
-        }
+        await resumeWiFiWaitingDownloads()
         if !wasPaused {
             await queue.resumeQueue()
         }
@@ -58,12 +55,17 @@ public extension DownloadManager {
         await refresh()
     }
 
-    /// Resume downloads that were waiting for WiFi
+    /// Resume downloads that were waiting for WiFi, if the network and settings allow it
     internal func resumeWiFiWaitingDownloads() async {
-        for download in downloads where download.state == .waitingForWiFi {
-            // Update state back to pending and re-queue
-            try? await store.updateState(downloadID: download.id, state: .pending)
-            await queue.enqueue(download.id)
+        // Before `configure` there are no credentials to start a transfer with.
+        guard serverURL != nil else { return }
+        let isAllowedNetwork = await queue.allowsWiFiOnlyTransfers
+        guard !wifiOnlyEnabled || isAllowedNetwork else { return }
+
+        // Read from the store: `downloads` may not be loaded yet at launch.
+        let downloadIDs = await (try? store.requeueDownloadsWaitingForWiFi(serverID: serverID)) ?? []
+        for downloadID in downloadIDs {
+            await queue.enqueue(downloadID)
         }
 
         await refresh()

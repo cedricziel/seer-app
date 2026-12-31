@@ -47,7 +47,13 @@ public actor DownloadQueue {
     }
 
     public init(maxConcurrent: Int = 2) {
+        self.init(maxConcurrent: maxConcurrent, monitorsNetwork: true)
+    }
+
+    /// - Parameter monitorsNetwork: `false` leaves the network status to `updateNetworkStatus`.
+    init(maxConcurrent: Int = 2, monitorsNetwork: Bool) {
         self.maxConcurrent = maxConcurrent
+        guard monitorsNetwork else { return }
         Task { [weak self] in
             await self?.setupNetworkMonitoring()
         }
@@ -71,7 +77,7 @@ public actor DownloadQueue {
         pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
     }
 
-    private func updateNetworkStatus(connected: Bool, allowsWiFiOnly: Bool) async {
+    func updateNetworkStatus(connected: Bool, allowsWiFiOnly: Bool) async {
         isConnected = connected
         isOnAllowedNetwork = allowsWiFiOnly
 

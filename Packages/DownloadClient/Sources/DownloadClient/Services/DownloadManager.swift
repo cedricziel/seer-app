@@ -67,14 +67,14 @@ public final class DownloadManager {
     }
 
     // Server credentials (set when authenticated)
-    private var serverURL: URL?
+    private(set) var serverURL: URL?
     private var accessToken: String?
     private var userID: String?
     private var deviceID: String?
 
     /// Key of the server the credentials belong to. Downloads recorded for
     /// other servers are left alone until that server becomes active again.
-    private var serverID: String?
+    private(set) var serverID: String?
 
     /// Downloads whose completed file is currently being moved into place.
     /// The launch-time reconcile and the session delegate can both try to
@@ -201,7 +201,7 @@ public final class DownloadManager {
     }
 
     /// Re-enqueue pending and interrupted downloads to trigger processing
-    private func requeuePendingDownloads() async {
+    func requeuePendingDownloads() async {
         guard let downloads = try? await store.fetchAllDownloads() else { return }
 
         // Get currently active background tasks to avoid duplicates
@@ -237,6 +237,9 @@ public final class DownloadManager {
                 }
             }
         }
+
+        // The network callback may have fired before there was anything to resume.
+        await resumeWiFiWaitingDownloads()
     }
 
     /// Find a completed-but-unprocessed file for a download, if the session
