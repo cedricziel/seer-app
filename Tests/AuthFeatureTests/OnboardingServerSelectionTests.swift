@@ -106,6 +106,28 @@ final class OnboardingServerSelectionTests: XCTestCase {
         XCTAssertFalse(appState.isAuthenticated)
     }
 
+    // MARK: - Returning to a server that is still signed in
+
+    func testChoosingSignedInServerReturnsToItWithoutPassword() throws {
+        let working = try addServer(named: "Working", url: "https://working.invalid")
+        let signedOut = try addServer(named: "Signed out", url: "https://signed-out.invalid")
+        appState.saveJellyfinCredentials(
+            serverID: working.id, accessToken: "token", userID: "user", deviceID: "device"
+        )
+        defer { KeychainManager.shared.deleteServerCredentials(for: working.id) }
+        appState.switchServer(to: signedOut.id)
+        XCTAssertFalse(appState.isAuthenticated)
+        let model = makeModel()
+        defer { model.stop() }
+
+        try model.selectSuggestion(suggestion(named: "Working", in: model))
+
+        XCTAssertTrue(appState.isAuthenticated)
+        XCTAssertEqual(appState.activeServerID, working.id)
+        XCTAssertEqual(appState.jellyfinAccessToken, "token")
+        XCTAssertEqual(appState.servers.count, 2)
+    }
+
     @discardableResult
     private func addServer(named name: String, url: String) throws -> ServerConfiguration {
         let server = try ServerConfiguration(name: name, jellyfinURL: XCTUnwrap(URL(string: url)))
