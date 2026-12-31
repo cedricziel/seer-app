@@ -41,7 +41,7 @@
                         Text("Playback Error").font(.title2)
                         Text(error)
                         Button("Retry") {
-                            viewModel.loadAndPlay(startPositionTicks: startPositionTicks)
+                            viewModel.retry()
                         }
                     }
                     .padding()
