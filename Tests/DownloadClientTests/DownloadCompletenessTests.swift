@@ -74,17 +74,49 @@ final class DownloadCompletenessTests: XCTestCase {
     }
 
     func testEmptyFileFails() async throws {
-        let saved = try await finalize(Data(), runtimeSeconds: nil)
+        for announcedSize in [0, 4096] as [Int64] {
+            let saved = try await finalize(Data(), runtimeSeconds: nil, announcedSize: announcedSize)
 
-        XCTAssertEqual(saved.state, .failed)
+            XCTAssertEqual(saved.state, .failed, "\(announcedSize)")
+        }
     }
 
-    private func finalize(_ contents: Data, runtimeSeconds: Int64?) async throws -> Download {
+    /// The transfer is complete when the announced bytes arrived, so the runtime metadata is wrong.
+    func testAnnouncedSizeAcceptsAShorterDuration() async throws {
+        let video = try fixture()
+        let half = video.prefix(video.count / 2)
+
+        let saved = try await finalize(half, runtimeSeconds: 60, announcedSize: Int64(half.count))
+
+        XCTAssertEqual(saved.state, .completed)
+    }
+
+    func testSizeSampleStillWaitingForItsFlushCounts() async throws {
+        let video = try fixture()
+        let half = video.prefix(video.count / 2)
+
+        let saved = try await finalize(half, runtimeSeconds: 60) { downloadID in
+            await self.manager.recordProgress(
+                downloadID: downloadID, progress: 1, bytesWritten: Int64(half.count), totalBytes: Int64(half.count)
+            )
+        }
+
+        XCTAssertEqual(saved.state, .completed)
+    }
+
+    private func finalize(
+        _ contents: Data,
+        runtimeSeconds: Int64?,
+        announcedSize: Int64 = 0,
+        beforeFinalizing: (UUID) async -> Void = { _ in }
+    ) async throws -> Download {
         let download = Download(
             serverID: "test-server", itemID: UUID().uuidString, mediaSourceID: "source",
             name: "Episode", mediaType: "Episode", runTimeTicks: runtimeSeconds.map { $0 * 10_000_000 }
         )
+        download.totalBytes = announcedSize
         try await manager.store.insert(download)
+        await beforeFinalizing(download.id)
         let file = directory.appendingPathComponent("transfer.tmp")
         try contents.write(to: file)
 
