@@ -23,6 +23,8 @@ public actor RequestStatusPoller {
     private var jellyseerrService: JellyseerrService?
     private var pollingTask: Task<Void, Never>?
     private var currentPoll: Task<Bool, Never>?
+    /// Tests use this to tell when a second call has joined a running poll.
+    private(set) var pollCallCount = 0
     /// Titles looked up during the running poll, by request ID.
     private var lookedUpTitles: [Int: String] = [:]
 
@@ -124,6 +126,7 @@ public actor RequestStatusPoller {
     /// - Returns: Whether the poll ran to completion.
     @discardableResult
     public func poll() async -> Bool {
+        pollCallCount += 1
         let task = currentPoll ?? Task {
             defer { currentPoll = nil }
             return await performPoll()

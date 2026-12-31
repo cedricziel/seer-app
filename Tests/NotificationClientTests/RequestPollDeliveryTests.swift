@@ -224,10 +224,15 @@ import XCTest
         func testOverlappingPollsNotifyOnce() async throws {
             let poller = try makePoller([request()], [request(status: 3)])
             await poller.poll()
+            await server.hold()
 
-            async let first = poller.poll()
-            async let second = poller.poll()
-            let completed = await [first, second]
+            let first = Task { await poller.poll() }
+            let second = Task { await poller.poll() }
+            while await poller.pollCallCount < 3 {
+                await Task.yield()
+            }
+            await server.release()
+            let completed = await [first.value, second.value]
 
             XCTAssertEqual(completed, [true, true])
             XCTAssertEqual(bodies, [declinedBody])
@@ -410,13 +415,25 @@ import XCTest
     private actor Pages {
         private var values: [RequestsResponse]
         private(set) var fetches = 0
+        private var isHeld = false
 
         init(_ values: [RequestsResponse]) {
             self.values = values
         }
 
-        func next() throws -> RequestsResponse {
+        func hold() {
+            isHeld = true
+        }
+
+        func release() {
+            isHeld = false
+        }
+
+        func next() async throws -> RequestsResponse {
             fetches += 1
+            while isHeld {
+                await Task.yield()
+            }
             guard let value = values.first else { throw TestError() }
             if values.count > 1 {
                 values.removeFirst()
