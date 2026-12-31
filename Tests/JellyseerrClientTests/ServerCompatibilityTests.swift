@@ -74,6 +74,22 @@ final class ServerCompatibilityTests: XCTestCase {
         XCTAssertEqual(results.map(\.isRequestable), [false, true])
     }
 
+    // MARK: - Trending
+
+    func testTrendingKeepsOnlyMoviesAndShows() async throws {
+        StubServer.body = page("""
+        {"id":1,"mediaType":"movie","title":"Film"},
+        {"id":2,"mediaType":"person","name":"Somebody"},
+        {"id":3,"mediaType":"collection","title":"Saga"},
+        {"id":4,"mediaType":"tv","name":"Show"}
+        """)
+
+        let results = try await makeService().getTrending().results
+
+        XCTAssertEqual(results.map(\.id), [1, 4])
+        XCTAssertEqual(results.map(\.mediaType), [.movie, .tvShow])
+    }
+
     // MARK: - Helpers
 
     private func page(_ results: String) -> String {
