@@ -1,3 +1,4 @@
+import Combine
 import JellyseerrClient
 @testable import SeerApp
 import SeerCore
@@ -13,6 +14,32 @@ final class RequestsListTests: XCTestCase {
         await model.loadRequests()
 
         XCTAssertTrue(state.canManageRequests)
+    }
+
+    func testMoreRowsLoadWhilePermissionsAreStillLoading() async {
+        let api = PagedRequestService(count: 30)
+        let permissionsStarted = expectation(description: "Permission check started")
+        var releasePermissions: CheckedContinuation<Void, Never>?
+        api.beforeAuth = {
+            await withCheckedContinuation {
+                releasePermissions = $0
+                permissionsStarted.fulfill()
+            }
+        }
+        let model = makeModel(api: api)
+        let firstPage = expectation(description: "First page shown")
+        let rows = model.$requests.filter { !$0.isEmpty }.first().sink { _ in firstPage.fulfill() }
+
+        let load = Task { await model.loadRequests() }
+        await fulfillment(of: [permissionsStarted, firstPage], timeout: 10)
+        await model.loadMoreRequests()
+
+        XCTAssertFalse(model.isLoading)
+        XCTAssertEqual(model.requests.count, 30)
+        rows.cancel()
+        releasePermissions?.resume()
+        await load.value
+        await model.detailsTask?.value
     }
 
     func testSilentRefreshKeepsEveryLoadedRow() async {
@@ -141,6 +168,7 @@ private final class PagedRequestService: RequestService {
     var tmdbID: (Int) -> Int = { $0 }
     var type: (Int) -> String = { _ in "movie" }
     var beforeDetails: () async -> Void = {}
+    var beforeAuth: () async -> Void = {}
 
     init(count: Int) {
         self.count = count
@@ -176,7 +204,8 @@ private final class PagedRequestService: RequestService {
     }
 
     func verifyAuth() async throws -> UserInfo {
-        try decode([
+        await beforeAuth()
+        return try decode([
             "id": 1, "userType": 3, "permissions": 2, "createdAt": "", "updatedAt": "", "requestCount": 0
         ])
     }

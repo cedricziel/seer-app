@@ -245,6 +245,7 @@ public final class RequestsViewModel: ObservableObject {
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
+        isLoading = false
         await permissions
     }
 
