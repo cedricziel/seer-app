@@ -132,6 +132,19 @@ final class LibraryLoadingTests: XCTestCase {
         XCTAssertEqual(LibraryLoadingStub.requests(containing: "limit=500"), 1)
     }
 
+    // MARK: - Recently Added
+
+    func testBulkEpisodeImportDoesNotEmptyRecentlyAdded() async {
+        LibraryLoadingStub.state.withLock { $0.bulkImport = true }
+
+        await loadHome()
+
+        XCTAssertEqual(model.latestItems.map(\.id), ["andor"] + (0 ..< 19).map { "film-\($0)" })
+        XCTAssertEqual(model.latestItems.first?.type, .series)
+        // The cache reuses the row's items instead of asking again.
+        XCTAssertEqual(LibraryLoadingStub.requests(containing: "/Items/Latest"), 2)
+    }
+
     // MARK: - Freshness
 
     func testSuccessfulLoadReplacesTheCachedNotice() async throws {
@@ -199,6 +212,7 @@ private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
         var failing: [String] = []
         var held: [LibraryLoadingStub] = []
         var requests: [String] = []
+        var bulkImport = false
     }
 
     static let state = OSAllocatedUnfairLock(initialState: State())
@@ -281,11 +295,33 @@ private final class LibraryLoadingStub: URLProtocol, @unchecked Sendable {
         let id = [query("parentId") ?? "all", query("filters") ?? "all", query("sortBy"), query("startIndex")]
             .compactMap(\.self).joined(separator: "-")
         let item = #"{"Id":"\#(id)","Name":"\#(id)","Type":"Movie"}"#
-        let body = url.path.hasSuffix("/Items/Latest") ? "[\(item)]"
+        var body = url.path.hasSuffix("/Items/Latest") ? "[\(item)]"
             : #"{"Items":[\#(item)],"TotalRecordCount":100,"StartIndex":0}"#
+        if Self.state.withLock({ $0.bulkImport }) {
+            body = bulkImportBody(for: url) ?? body
+        }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    /// 150 episodes of one series, newer than 30 movies. As on a real server,
+    /// `limit` counts files, before any grouping by series.
+    private func bulkImportBody(for url: URL) -> String? {
+        let series = #"{"Id":"andor","Name":"Andor","Type":"Series"}"#
+        if query("ids") == "andor" {
+            return #"{"Items":[\#(series)],"TotalRecordCount":1,"StartIndex":0}"#
+        }
+        guard url.path.hasSuffix("/Items/Latest"), let limit = query("limit").flatMap(Int.init) else { return nil }
+        let episodes = (0 ..< 150).map {
+            #"{"Id":"episode-\#($0)","Name":"Episode","Type":"Episode","SeriesId":"andor"}"#
+        }
+        let movies = (0 ..< 30).map { #"{"Id":"film-\#($0)","Name":"Film","Type":"Movie"}"# }
+        var files = Array((episodes + movies).prefix(limit))
+        if query("groupItems") != "false" {
+            files = [series] + files.filter { $0.contains("Movie") }
+        }
+        return "[\(files.joined(separator: ","))]"
     }
 }
