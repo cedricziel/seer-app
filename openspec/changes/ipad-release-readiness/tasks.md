@@ -22,8 +22,8 @@
 - [ ] 2.2 Replace existing `app.tabBars.buttons["Search"]` and
   `app.tabBars.buttons["Downloads"]` calls with `tapTab(...)`.
 - [ ] 2.3 Extend `testCaptureScreenshots` to capture an expanded set
-  on iPad: Library + Library-with-detail (tap a tile to populate
-  detail column) + Discover + Search + Requests + Downloads + Servers
+  on iPad: Library + Library-with-detail (tap a tile to open its
+  detail) + Discover + Search + Requests + Downloads + Servers
   (open sidebar Servers destination). iPhone keeps the current 3
   shots.
 - [ ] 2.4 Snapshot file naming: `0N-<Surface>.png` with two-digit

@@ -48,7 +48,7 @@ finished task's completion event arrives.
 
 For server URL resolution changes, run [scripts/server-url-tests.sh](scripts/server-url-tests.sh). It runs the real resolver, SwiftData configuration, and resolver tests in a disposable macOS package with stubbed Wi-Fi and reachability. It does not access app data, credentials, or live servers. This checks resolution and cache behavior; verify the browsing connection gate separately on an isolated simulator.
 
-Debug hosted unit tests enter `HostedUnitTestApp` through `SeerAppEntryPoint` when XCTest is injected. This bypasses `SeerApp.init` and its CloudKit stores, telemetry, and background services. UI tests still enter the production app because XCTest runs in a separate runner process. An unsigned host was verified with all 11 LibrarySearchModelTests on an isolated iOS simulator. Do not launch an unsigned production app to run hosted unit tests: CloudKit requires entitlements and can trap before the test suite starts. The SDK invalidDigitCount warning can appear during successful runs; inspect the crash report before diagnosing a startup timeout.
+Debug hosted unit tests enter `HostedUnitTestApp` through `SeerAppEntryPoint` when XCTest is injected. This bypasses `SeerApp.init` and its CloudKit stores, telemetry, and background services. UI tests still enter the production app because XCTest runs in a separate runner process. An unsigned host was verified with all 11 LibrarySearchModelTests on an isolated iOS simulator. Do not launch an unsigned production app to run hosted unit tests: CloudKit requires entitlements and can trap before the test suite starts. To run all of `LibraryFeatureTests` locally, pass `CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-`: suites that save a login fail unsigned because the app cannot write to the Keychain. The SDK invalidDigitCount warning can appear during successful runs; inspect the crash report before diagnosing a startup timeout.
 
 For catalog pagination, request-cache, or offline progress changes, include
 `LibraryFeatureTests/CatalogSearchPaginationTests`,
@@ -123,6 +123,12 @@ instance, open a server-qualified Resume Watching URL from another tab and verif
 that Library shows the target's details. Switch servers during resolution and
 verify that stale results cannot open. Visual navigation remains unverified when
 an isolated app instance is unavailable.
+
+For Library sidebar or navigation changes, run `LibraryFeatureTests/LibraryNavigationStateTests`.
+On an isolated app instance, also rotate an iPhone Pro Max, which is compact in portrait
+and regular in landscape, with a library and a title open: both must survive each way.
+Re-selecting a sidebar entry must return to its root. The unit tests cannot catch a live
+`NavigationStack` dropping its path.
 
 For shared Swift tooling changes, run `python3 -m unittest scripts/test_swift_tools.py`.
 

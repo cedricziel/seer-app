@@ -41,12 +41,13 @@ existing `MainTabView` largely intact.
 
 **2. `NavigationSplitView` inside each tab, not at the app root.** With
 sidebar-adaptable TabView, each tab gets its own column hierarchy.
-Library/Discover/Requests each adopt their own `NavigationSplitView` so
-detail content has a stable column. Search and Downloads stay as
+Library/Discover/Requests each adopt their own `NavigationSplitView`.
+Discover and Requests use it so detail content has a stable column; Library
+uses it for a library list (decision 7). Search and Downloads stay as
 `NavigationStack` (their content doesn't have a list-detail shape).
 
-**3. Selection by ID, not by reference.** Detail-column selection uses
-`selectedItemID: MediaItem.ID?` (a stable identifier) rather than a
+**3. Selection by ID, not by reference.** In Discover and Requests,
+detail-column selection uses `selectedItemID: MediaItem.ID?` (a stable identifier) rather than a
 captured `MediaItem` reference, so selection survives list reloads and
 offline-cache flips without dangling state.
 
@@ -67,6 +68,17 @@ hard-codes `presentationDetents` and dismiss chrome. Extract a
 compact, embed in sidebar destination on regular. Single source of
 truth, two presentation shells.
 
+**7. Library: a library sidebar, not list-detail.** Putting the whole
+Library home in a 320 to 520 pt content column left most of a wide window
+as an empty "Select a Title" placeholder, and cut off the library chips with
+no way to scroll them by mouse. Regular width now has a narrow sidebar
+(Home, then the libraries) and one `NavigationStack` that takes the rest of
+the window. Both layouts share one `NavigationPath`; the only difference is
+whether a library grid is the stack's root (sidebar) or its first pushed
+screen (compact). `LibraryNavigationState` holds those rules. The view draws
+the layout recorded there, not the size class directly, because a live
+`NavigationStack` drops its path when its root is swapped.
+
 ## HIG & Layout
 
 ### iPhone (compact width)
@@ -80,9 +92,10 @@ snapshots gate it.
 
 Sidebar-adaptable TabView shows a collapsible floating sidebar by
 default. Library/Discover/Requests use `NavigationSplitView` with the
-`.balanced` preferred-compact-column behavior so detail is visible at
-split-view-1/2 and above. At split-view-1/3 the detail collapses; the
-sidebar narrows. Stage Manager resize triggers a `horizontalSizeClass`
+`.balanced` style. Library shows its library sidebar beside the content
+whenever the width is regular. For Discover and Requests, detail is visible
+at split-view-1/2 and above. At split-view-1/3 the width is compact and each
+tab is a single stack. Stage Manager resize triggers a `horizontalSizeClass`
 change which flips the structure live (animated, no snap). Multitasking:
 the app is a regular full-screen-or-multi-tasked UIScene; nothing in
 this proposal changes that.
@@ -141,7 +154,9 @@ player is still modal in this proposal.
 - **[Risk] `selectedItemID` lifecycle when the underlying item leaves
   the list (e.g. removed from Continue Watching).** → Mitigation:
   observer clears `selectedItemID` if it no longer resolves; detail
-  column shows the existing empty-state on nil selection.
+  column shows the existing empty-state on nil selection. In Library, the
+  same rule applies to the selected library: if a refresh removes it, the
+  selection falls back to Home.
 
 ## Migration Plan
 

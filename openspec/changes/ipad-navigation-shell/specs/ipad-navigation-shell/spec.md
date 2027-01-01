@@ -36,37 +36,79 @@ identical across size classes.
 
 ### Requirement: Primary list surfaces use NavigationSplitView on regular width
 
-`LibraryView`, `DiscoverView`, and `RequestsView` SHALL render as a
-three-column `NavigationSplitView` on regular width with the existing
-primary content as the content column and `MediaDetailView` (or the
-request-equivalent detail) in the detail column. On compact width these
-views SHALL render as a `NavigationStack` with detail pushed onto the
-stack as today.
+`DiscoverView` and `RequestsView` SHALL render as a three-column
+`NavigationSplitView` on regular width with the existing primary content
+as the content column and `MediaDetailView` (or the request-equivalent
+detail) in the detail column. On compact width these views SHALL render as
+a `NavigationStack` with detail pushed onto the stack as today. `LibraryView`
+follows the Requirement `Library browses libraries from a sidebar on regular
+width`.
 
-#### Scenario: iPad regular width Library renders detail in the trailing column
+#### Scenario: iPad regular width renders Discover and Requests detail in the trailing column
 
-- **WHEN** the user on iPad regular width landscape opens Library and
-  taps a media tile
-- **THEN** `MediaDetailView` for that item MUST render in the detail
-  column WITHOUT presenting a `fullScreenCover`, the tapped tile MUST
-  show selection chrome, and the content column MUST remain visible
+- **WHEN** the user on iPad regular width landscape opens Discover or
+  Requests and taps an entry
+- **THEN** its detail MUST render in the detail column and the content
+  column MUST remain visible
+
+### Requirement: Library browses libraries from a sidebar on regular width
+
+On regular width (iPad and native macOS) `LibraryView` SHALL render as a
+two-column `NavigationSplitView`: a sidebar of about 180 to 280 pt, and one
+`NavigationStack` whose root is the Library home or the selected library's
+grid. The sidebar SHALL list "Home", then "Libraries" with the server's
+untranslated library names, under the server switcher. On compact width
+`LibraryView` SHALL remain a single stack with library chips.
+
+#### Scenario: iPad regular width Library shows the sidebar
+
+- **WHEN** the user on iPad regular width or native macOS opens Library
+- **THEN** the sidebar MUST show the server switcher, "Home", and the
+  server's libraries, the detail column MUST show the Library home without
+  the library chip row, and Settings MUST be reachable
+
+#### Scenario: Selecting a sidebar entry shows its root
+
+- **WHEN** the user selects any sidebar entry, including the one already
+  selected
+- **THEN** the detail column MUST show that entry's root with nothing
+  pushed on it
+
+#### Scenario: A title opens across the detail column
+
+- **WHEN** the user opens a title, a cast member, or "See All" in the
+  detail column
+- **THEN** it MUST push onto the detail column's stack with the sidebar
+  still visible, and no "Select a Title" placeholder MUST exist
+
+#### Scenario: Selected library is removed
+
+- **WHEN** a refresh no longer returns the selected library
+- **THEN** the selection MUST fall back to Home
+
+#### Scenario: Server has no libraries
+
+- **WHEN** the server returns no libraries
+- **THEN** the sidebar MUST show "Home" without a "Libraries" section, and
+  the loading, error, and offline states MUST appear in the detail column
+
+#### Scenario: Changing width keeps the open library and title
+
+- **WHEN** the window changes between compact and regular width while a
+  library or a title is open
+- **THEN** the same library and title MUST stay visible in the new layout
+
+#### Scenario: Open title survives a library reload
+
+- **WHEN** a title is open and `LibraryViewModel` reloads its lists
+- **THEN** the title MUST stay open
 
 #### Scenario: iPhone compact width Library pushes detail onto the stack
 
 - **WHEN** the user on iPhone compact width portrait opens Library and
-  taps a media tile
-- **THEN** `MediaDetailView` MUST be pushed onto the existing
-  `NavigationStack` exactly as today, with no `NavigationSplitView`
-  chrome visible
-
-#### Scenario: Detail selection survives list reload
-
-- **WHEN** the user on iPad regular width landscape has a media item
-  selected in the detail column and the underlying `LibraryViewModel`
-  triggers a reload of the library list
-- **THEN** the same `MediaItem.ID` MUST remain selected, the detail
-  column MUST NOT flicker to empty and back, and the content column
-  scroll position MUST be preserved
+  taps a library chip or a media tile
+- **THEN** the grid or `MediaDetailView` MUST be pushed onto the existing
+  `NavigationStack`, with no `NavigationSplitView` chrome visible
 
 ### Requirement: Adaptive grid columns respond to size class
 
