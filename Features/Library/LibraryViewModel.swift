@@ -332,7 +332,7 @@ public final class LibraryViewModel: ObservableObject {
             latestItems = result
             loaded = true
             if let cfg = appState.activeServer {
-                try? await mediaItemSyncService?.syncLatestItems(serverConfig: cfg, service: service)
+                try? await mediaItemSyncService?.syncLatestItems(result, serverConfig: cfg)
             }
         } catch {
             guard configurationID == appState.serviceConfigurationID else { return false }

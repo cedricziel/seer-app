@@ -3,7 +3,7 @@ import JellyfinClient
 
 /// Title and subtitle text for a card in the "Recently Added" row.
 ///
-/// Jellyfin's latest-media feed returns individual episodes, whose `name` only
+/// A series with one new file appears as that episode, whose `name` only
 /// identifies the episode. Episodes therefore promote their series to the
 /// card title and keep the season/episode number plus the episode title in the
 /// subtitle, so the show stays recognisable in the row.

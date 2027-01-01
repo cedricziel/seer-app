@@ -77,7 +77,12 @@ public final class MediaItemSyncService {
         serverConfig: ServerConfiguration,
         service: JellyfinService
     ) async throws {
-        let items = try await service.getLatestItems(limit: 30)
+        let items = try await service.getLatestItems(limit: 20)
+        try await syncLatestItems(items, serverConfig: serverConfig)
+    }
+
+    /// Caches latest items the caller has already fetched.
+    public func syncLatestItems(_ items: [MediaItem], serverConfig: ServerConfiguration) async throws {
         try await syncItems(items, serverConfig: serverConfig, library: nil)
     }
 

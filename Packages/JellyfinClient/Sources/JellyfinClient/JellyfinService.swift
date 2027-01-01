@@ -172,19 +172,25 @@ public extension JellyfinService {
         return try await decode(ItemsResponse.self, from: Paths.getResumeItems(parameters: parameters)).items
     }
 
-    func getLatestItems(
-        parentID: String? = nil,
-        includeItemTypes: [MediaItem.MediaType]? = nil,
-        limit: Int = 20
-    ) async throws -> [MediaItem] {
-        let parameters = try Paths.GetLatestMediaParameters(
-            userID: authenticatedUserID(),
-            parentID: parentID,
-            fields: [.overview, .genres],
-            includeItemTypes: includeItemTypes.map { try sdkValues($0.map(\.rawValue)) },
-            limit: limit
-        )
-        return try await decode([MediaItem].self, from: Paths.getLatestMedia(parameters: parameters))
+    /// The newest `limit` movies and series, a series standing in for several of its episodes.
+    ///
+    /// Jellyfin counts files against the limit of `/Items/Latest` before grouping them, so one
+    /// bulk import can fill it. Grouping here lets the request grow until enough titles appear.
+    func getLatestItems(parentID: String? = nil, limit: Int = 20) async throws -> [MediaItem] {
+        var titles: [(id: String, files: [MediaItem])] = []
+        for fileLimit in [100, 500, 2000] {
+            try Task.checkCancellation()
+            let files = try await latestFiles(parentID: parentID, limit: fileLimit)
+            titles = groupedByTitle(files)
+            if titles.count >= limit || files.count < fileLimit {
+                break
+            }
+        }
+        titles = Array(titles.prefix(limit))
+
+        let seriesIDs = titles.filter { $0.files.count > 1 && $0.files[0].type == .episode }.map(\.id)
+        let series = try await items(ids: seriesIDs)
+        return titles.map { title in series[title.id] ?? title.files[0] }
     }
 
     func getSeasons(seriesId: String) async throws -> [MediaItem] {
@@ -300,6 +306,42 @@ private extension JellyfinService {
     func authenticatedUserID() throws -> String {
         guard let userID, accessToken != nil else { throw JellyfinError.notAuthenticated }
         return userID
+    }
+
+    /// Newest movie and episode files, still honoring the user's latest-media preferences.
+    func latestFiles(parentID: String?, limit: Int) async throws -> [MediaItem] {
+        let parameters = try Paths.GetLatestMediaParameters(
+            userID: authenticatedUserID(),
+            parentID: parentID,
+            fields: [.overview, .genres],
+            includeItemTypes: [.movie, .episode],
+            limit: limit,
+            isGroupItems: false
+        )
+        return try await decode([MediaItem].self, from: Paths.getLatestMedia(parameters: parameters))
+    }
+
+    /// Files by series, or by their own ID, in order of each title's newest file.
+    func groupedByTitle(_ files: [MediaItem]) -> [(id: String, files: [MediaItem])] {
+        var order: [String] = []
+        var groups: [String: [MediaItem]] = [:]
+        for file in files {
+            let id = file.type == .episode ? file.seriesId ?? file.id : file.id
+            if groups[id] == nil {
+                order.append(id)
+            }
+            groups[id, default: []].append(file)
+        }
+        return order.map { ($0, groups[$0] ?? []) }
+    }
+
+    func items(ids: [String]) async throws -> [String: MediaItem] {
+        guard !ids.isEmpty else { return [:] }
+        var parameters = try Paths.GetItemsParameters(userID: authenticatedUserID())
+        parameters.ids = ids
+        parameters.fields = [.overview, .genres]
+        let found = try await decode(ItemsResponse.self, from: Paths.getItems(parameters: parameters)).items
+        return Dictionary(found.map { ($0.id, $0) }) { first, _ in first }
     }
 
     /// Every child of one type, across all pages.
