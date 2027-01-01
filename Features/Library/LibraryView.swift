@@ -416,7 +416,13 @@ private struct LibraryContentView: View {
                 openGrid(.recentlyAdded)
             } label: {
                 Text("See All ›").font(.subheadline).foregroundStyle(Color.accentColor)
+                #if !os(tvOS)
+                    .contentShape(Rectangle().inset(by: -12))
+                #endif
             }
+            #if !os(tvOS)
+            .buttonStyle(.plain)
+            #endif
         }
         .padding(.horizontal)
     }
