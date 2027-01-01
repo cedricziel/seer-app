@@ -1,5 +1,6 @@
 import Foundation
 @testable import JellyfinClient
+import SeerCore
 import XCTest
 
 @MainActor
@@ -141,6 +142,22 @@ final class JellyfinServiceSDKTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(server.requests[1].value(forHTTPHeaderField: "Authorization"))
             .contains("Token=existing-token"))
         XCTAssertEqual(query(server.requests[1])["userId"], "existing-user")
+    }
+
+    func testRejectedRequestReportsTheTokenItWasSentWith() async throws {
+        let server = SDKStubServer(status: 401, body: "Session expired")
+        let reported = expectation(forNotification: AuthSessionEvent.expired, object: nil) { notification in
+            AuthSessionEvent.serverURL(from: notification) == server.url
+                && AuthSessionEvent.credentialFingerprint(from: notification)
+                == AuthSessionEvent.fingerprint(of: "old-token")
+        }
+
+        do {
+            _ = try await server.service(token: "old-token").getLibraries()
+            XCTFail("Expected an unauthorized error")
+        } catch JellyfinService.JellyfinError.unauthorized {}
+
+        await fulfillment(of: [reported], timeout: 30)
     }
 
     func testServerFailureRetainsStatusAndResponseBody() async throws {

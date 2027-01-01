@@ -161,7 +161,7 @@ final class OnboardingViewModel: ObservableObject {
             WelcomeSuggestion(
                 id: "synced-\(config.id.uuidString)",
                 title: config.name,
-                subtitle: isSignedIn(config) ? "Signed in" : "Sign back in",
+                subtitle: appState.isSignedIn(to: config.id) ? "Signed in" : "Sign back in",
                 source: .synced,
                 symbolName: "icloud.fill"
             )
@@ -202,7 +202,7 @@ final class OnboardingViewModel: ObservableObject {
                   let config = appState.servers.first(where: { $0.id == uuid })
             else { return }
             TelemetryService.shared.recordOnboardingPathSelected(.icloud)
-            if isSignedIn(config) {
+            if appState.isSignedIn(to: config.id) {
                 returnToSignedInServer(config)
                 return
             }
@@ -213,10 +213,6 @@ final class OnboardingViewModel: ObservableObject {
                 configurationID: config.id
             ))
         }
-    }
-
-    private func isSignedIn(_ config: ServerConfiguration) -> Bool {
-        appState.jellyfinCredentials(for: config.id) != nil
     }
 
     private func returnToSignedInServer(_ config: ServerConfiguration) {

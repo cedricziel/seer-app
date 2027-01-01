@@ -146,7 +146,8 @@ struct SeerApp: App {
                     configureServicesCredentials()
                 }
                 .onChange(of: appState.serviceConfigurationID) { _, _ in
-                    // Covers connecting or editing Jellyseerr on the active server.
+                    // Covers a changed address, a new login on the same server, and connecting or editing Jellyseerr.
+                    downloadManager?.configure(from: appState)
                     appDelegate.requestPolling?.startPolling()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ServerDeletionEvent.deleted)) { notification in
@@ -155,9 +156,6 @@ struct SeerApp: App {
                         await downloadManager?.deleteAllDownloads(forServer: serverID.uuidString)
                         try? offlineSyncService.removeServerCache(serverConfigurationID: serverID)
                     }
-                }
-                .onChange(of: appState.jellyfinServerURL) { _, _ in
-                    downloadManager?.configure(from: appState)
                 }
                 .onChange(of: networkMonitor.isConnected) { _, isConnected in
                     if isConnected {
