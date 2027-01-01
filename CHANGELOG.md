@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/cedricziel/seer-app/compare/v0.10.0...v0.10.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **library:** make title pages and the sort menu readable on Mac ([#209](https://github.com/cedricziel/seer-app/issues/209)) ([7741433](https://github.com/cedricziel/seer-app/commit/774143331457c00263392bdb3f39b4ad83b24f97))
+
 ## [0.10.0](https://github.com/cedricziel/seer-app/compare/v0.9.0...v0.10.0) (2027-01-01)
 
 
