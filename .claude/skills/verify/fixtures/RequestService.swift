@@ -16,6 +16,10 @@ public actor JellyseerrService {
         fatalError("Verification must inject its API")
     }
 
+    public func verifyAuth() async throws -> UserInfo {
+        fatalError("Verification must inject its API")
+    }
+
     public func cancelRequest(id _: Int) async throws {
         fatalError("Verification must inject its API")
     }

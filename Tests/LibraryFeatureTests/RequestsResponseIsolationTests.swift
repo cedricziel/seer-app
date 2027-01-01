@@ -485,4 +485,8 @@ private final class DelayedRequestService: RequestService {
     func getTVDetails(tmdbId _: Int) async throws -> TVDetails {
         throw URLError(.unsupportedURL)
     }
+
+    func verifyAuth() async throws -> UserInfo {
+        throw URLError(.unsupportedURL)
+    }
 }

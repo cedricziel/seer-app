@@ -10,6 +10,7 @@ cp "$repo_root/Packages/SeerCore/Sources/SeerCore/Models/CachedRequest.swift" "$
 cp "$repo_root/Packages/SeerCore/Sources/SeerCore/Services/RefreshScheduler.swift" "$verify_dir/Sources/SeerCore/"
 cp "$repo_root/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/MediaRequest.swift" "$verify_dir/Sources/JellyseerrClient/"
 cp "$repo_root/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/SearchResult.swift" "$verify_dir/Sources/JellyseerrClient/"
+cp "$repo_root/Packages/JellyseerrClient/Sources/JellyseerrClient/Models/UserInfo.swift" "$verify_dir/Sources/JellyseerrClient/"
 cp "$repo_root/.claude/skills/verify/fixtures/RequestService.swift" "$verify_dir/Sources/JellyseerrClient/"
 sed -n '/^public struct MovieDetails:/,/^\/\/ MARK: - Discover Models/p' \
     "$repo_root/Packages/JellyseerrClient/Sources/JellyseerrClient/JellyseerrService.swift" \
@@ -17,6 +18,7 @@ sed -n '/^public struct MovieDetails:/,/^\/\/ MARK: - Discover Models/p' \
 cp "$repo_root/Features/Requests/RequestsViewModel.swift" "$verify_dir/Sources/SeerApp/"
 cp "$repo_root/Tests/LibraryFeatureTests/RequestsResponseIsolationTests.swift" "$verify_dir/Tests/RequestTests/"
 cp "$repo_root/Tests/LibraryFeatureTests/RequestCacheTests.swift" "$verify_dir/Tests/RequestTests/"
+cp "$repo_root/Tests/LibraryFeatureTests/RequestsListTests.swift" "$verify_dir/Tests/RequestTests/"
 cat > "$verify_dir/Package.swift" <<'SWIFT'
 // swift-tools-version: 6.2
 import PackageDescription

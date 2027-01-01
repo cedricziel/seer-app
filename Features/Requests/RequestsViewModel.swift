@@ -17,6 +17,7 @@ protocol RequestService: AnyObject, Sendable {
     func declineRequest(id: Int) async throws -> MediaRequest
     func getMovieDetails(tmdbId: Int) async throws -> MovieDetails
     func getTVDetails(tmdbId: Int) async throws -> TVDetails
+    func verifyAuth() async throws -> UserInfo
 }
 
 extension JellyseerrService: RequestService {}
@@ -51,10 +52,20 @@ public final class RequestsViewModel: ObservableObject {
 
     @Published private(set) var requestIdentity = UUID()
 
-    /// Cache of media titles by TMDB ID
-    @Published var mediaTitles: [Int: String] = [:]
-    /// Cache of poster paths by TMDB ID
-    @Published var mediaPosterPaths: [Int: String] = [:]
+    /// TMDB numbers movies and shows separately, so an ID alone is ambiguous.
+    struct MediaKey: Hashable {
+        let type: MediaRequest.RequestType
+        let tmdbID: Int
+
+        init?(_ request: MediaRequest) {
+            guard let tmdbID = request.media.tmdbId else { return nil }
+            type = request.type
+            self.tmdbID = tmdbID
+        }
+    }
+
+    @Published var mediaTitles: [MediaKey: String] = [:]
+    @Published var mediaPosterPaths: [MediaKey: String] = [:]
 
     enum RequestFilter: String, CaseIterable {
         case all = "All"
@@ -135,6 +146,13 @@ public final class RequestsViewModel: ObservableObject {
     private let pageSize: Int = 20
     private var hasMoreItems: Bool = true
     private var totalItems: Int = 0
+    /// The latest title lookup. Tests wait for it.
+    private(set) var detailsTask: Task<Void, Never>?
+
+    /// How many rows a refresh must ask for to replace everything on screen.
+    private func refreshSize(for scope: Scope) -> Int {
+        visibleScope == scope ? currentSkip + pageSize : pageSize
+    }
 
     // MARK: - Initialization
 
@@ -179,10 +197,17 @@ public final class RequestsViewModel: ObservableObject {
         currentSkip = 0
         hasMoreItems = true
         requests = []
-        mediaTitles = [:]
-        mediaPosterPaths = [:]
+        discardMediaDetails()
         await loadRequests()
         startAutoRefresh()
+    }
+
+    /// Also ends the old server's lookup, so the new server's titles don't wait for it.
+    private func discardMediaDetails() {
+        detailsTask?.cancel()
+        detailsTask = nil
+        mediaTitles = [:]
+        mediaPosterPaths = [:]
     }
 
     // MARK: - Public Methods
@@ -193,8 +218,7 @@ public final class RequestsViewModel: ObservableObject {
             requests = []
             visibleScope = nil
             requestIdentity = UUID()
-            mediaTitles = [:]
-            mediaPosterPaths = [:]
+            discardMediaDetails()
         }
         invalidateLoads()
         guard let service = jellyseerrService, let scope = currentScope else {
@@ -209,20 +233,35 @@ public final class RequestsViewModel: ObservableObject {
                 isLoading = false
             }
         }
+        async let permissions: Void = loadPermissionsIfNeeded(service: service, scope: scope)
+        let take = refreshSize(for: scope)
         do {
             let response = try await service.getRequests(
-                take: pageSize, skip: 0, filter: scope.filter.apiFilter, sort: scope.sort.apiSort
+                take: take, skip: 0, filter: scope.filter.apiFilter, sort: scope.sort.apiSort
             )
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
-            publish(response, scope: scope)
-            Task { await fetchMediaDetails() }
+            publish(response, scope: scope, take: take)
         } catch {
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
+        isLoading = false
+        await permissions
     }
 
-    private func publish(_ response: RequestsResponse, scope: Scope) {
+    /// Discover and Search also load these, but Requests can be the first tab opened.
+    private func loadPermissionsIfNeeded(service: any RequestService, scope: Scope) async {
+        guard appState.jellyseerrUserPermissions == 0 else { return }
+        do {
+            let user = try await service.verifyAuth()
+            guard appState.serviceConfigurationID == scope.configurationID else { return }
+            appState.setJellyseerrPermissions(user.permissions)
+        } catch {
+            Self.logger.debug("Failed to load Jellyseerr permissions: \(error.localizedDescription)")
+        }
+    }
+
+    private func publish(_ response: RequestsResponse, scope: Scope, take: Int) {
         requests = response.results
         if visibleScope != scope {
             requestIdentity = UUID()
@@ -230,9 +269,19 @@ public final class RequestsViewModel: ObservableObject {
         visibleScope = scope
         totalItems = response.pageInfo.results
         hasMoreItems = requests.count < totalItems
-        currentSkip = 0
+        currentSkip = take - pageSize
         errorMessage = nil
         cacheLiveRequestsToSwiftData(response, filter: scope.filter, serverID: scope.serverID)
+        fetchNewMediaDetails()
+    }
+
+    private func fetchNewMediaDetails() {
+        // One lookup at a time, so overlapping updates don't fetch the same title twice.
+        detailsTask = Task { [previous = detailsTask, identity = requestIdentity] in
+            await previous?.value
+            guard requestIdentity == identity else { return }
+            await fetchMediaDetails()
+        }
     }
 
     private func cacheLiveRequestsToSwiftData(
@@ -240,14 +289,17 @@ public final class RequestsViewModel: ObservableObject {
     ) {
         guard let context = appState.sharedModelContext else { return }
         do {
-            try Self.cacheRequests(response, filter: filter, serverID: serverID, context: context)
+            try Self.cacheRequests(
+                response, filter: filter, serverID: serverID, context: context, titles: mediaTitles
+            )
         } catch {
             Self.logger.error("Failed to cache requests for AppEntity query: \(String(describing: error))")
         }
     }
 
     static func cacheRequests(
-        _ response: RequestsResponse, filter: RequestFilter, serverID: UUID, context: ModelContext
+        _ response: RequestsResponse, filter: RequestFilter, serverID: UUID, context: ModelContext,
+        titles: [MediaKey: String] = [:]
     ) throws {
         let liveIDs = Set(response.results.map { request -> String in
             "\(serverID.uuidString):\(request.id)"
@@ -269,11 +321,12 @@ public final class RequestsViewModel: ObservableObject {
         }
 
         for live in response.results {
-            let title = live.media.displayTitle ?? "Untitled"
+            let title = live.media.displayTitle ?? MediaKey(live).flatMap { titles[$0] }
             if let row = existingByID[
                 "\(serverID.uuidString):\(live.id)"
             ] {
-                row.title = title
+                row.title = title ?? row.title
+                row.requestedAt = live.createdDate ?? row.requestedAt
                 row.mediaType = live.type.rawValue
                 row.statusRawValue = live.status.rawValue
                 row.mediaTmdbId = live.media.tmdbId
@@ -284,10 +337,10 @@ public final class RequestsViewModel: ObservableObject {
                     CachedRequest(
                         serverConfigurationID: serverID,
                         requestID: live.id,
-                        title: title,
+                        title: title ?? "Untitled",
                         mediaType: live.type.rawValue,
                         statusRawValue: live.status.rawValue,
-                        requestedAt: Date(),
+                        requestedAt: live.createdDate ?? Date(),
                         mediaTmdbId: live.media.tmdbId,
                         availabilityRawValue: live.media.status
                     )
@@ -303,6 +356,24 @@ public final class RequestsViewModel: ObservableObject {
         }
 
         try context.save()
+    }
+
+    /// Seerr sends no titles with requests, so cached rows get theirs once details load.
+    private func cacheTitle(_ title: String, for key: MediaKey, serverID: UUID) {
+        guard let context = appState.sharedModelContext else { return }
+        let tmdbID: Int? = key.tmdbID
+        let mediaType = key.type.rawValue
+        let descriptor = FetchDescriptor<CachedRequest>(predicate: #Predicate {
+            $0.serverConfigurationID == serverID && $0.mediaTmdbId == tmdbID && $0.mediaType == mediaType
+        })
+        do {
+            for row in try context.fetch(descriptor) {
+                row.title = title
+            }
+            try context.save()
+        } catch {
+            Self.logger.error("Failed to cache a request title: \(String(describing: error))")
+        }
     }
 
     func loadMoreRequestsIfNeeded(currentRequest: MediaRequest) async {
@@ -340,6 +411,7 @@ public final class RequestsViewModel: ObservableObject {
             requests.append(contentsOf: response.results)
             hasMoreItems = requests.count < response.pageInfo.results
             cacheLiveRequestsToSwiftData(response, filter: scope.filter, serverID: scope.serverID)
+            fetchNewMediaDetails()
         } catch {
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
             Self.logger.debug("Failed to load more requests: \(error.localizedDescription)")
@@ -381,12 +453,13 @@ public final class RequestsViewModel: ObservableObject {
               serviceServerID == scope.serverID, serviceConfigurationID == scope.configurationID else { return }
         generation = UUID()
         let operation = generation
+        let take = refreshSize(for: scope)
         do {
             let response = try await service.getRequests(
-                take: pageSize, skip: 0, filter: scope.filter.apiFilter, sort: scope.sort.apiSort
+                take: take, skip: 0, filter: scope.filter.apiFilter, sort: scope.sort.apiSort
             )
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
-            publish(response, scope: scope)
+            publish(response, scope: scope, take: take)
         } catch {
             guard owns(operation, scope: scope), !Task.isCancelled else { return }
             Self.logger.debug("Auto-refresh failed: \(error.localizedDescription)")
@@ -451,9 +524,7 @@ public final class RequestsViewModel: ObservableObject {
     }
 
     func posterURL(for request: MediaRequest) -> URL? {
-        guard let tmdbId = request.media.tmdbId,
-              let posterPath = mediaPosterPaths[tmdbId]
-        else {
+        guard let key = MediaKey(request), let posterPath = mediaPosterPaths[key] else {
             return nil
         }
         return URL(string: "https://image.tmdb.org/t/p/w92\(posterPath)")
@@ -464,7 +535,7 @@ public final class RequestsViewModel: ObservableObject {
         if let title = request.media.displayTitle, !title.isEmpty {
             return title
         }
-        if let tmdbId = request.media.tmdbId, let cachedTitle = mediaTitles[tmdbId] {
+        if let key = MediaKey(request), let cachedTitle = mediaTitles[key] {
             return cachedTitle
         }
         if let tmdbId = request.media.tmdbId {
@@ -481,35 +552,31 @@ public final class RequestsViewModel: ObservableObject {
 
         for request in snapshot {
             guard currentScope == scope, requestIdentity == identity else { return }
-            guard let tmdbId = request.media.tmdbId else { continue }
-
-            // Skip if already cached
-            if mediaTitles[tmdbId] != nil {
-                continue
-            }
+            guard let key = MediaKey(request), mediaTitles[key] == nil else { continue }
 
             do {
-                let (title, posterPath) = try await mediaDetails(for: request, tmdbId: tmdbId, service: service)
+                let (title, posterPath) = try await mediaDetails(for: key, service: service)
                 guard currentScope == scope, requestIdentity == identity else { return }
-                mediaTitles[tmdbId] = title
+                mediaTitles[key] = title
+                cacheTitle(title, for: key, serverID: scope.serverID)
                 if let posterPath {
-                    mediaPosterPaths[tmdbId] = posterPath
+                    mediaPosterPaths[key] = posterPath
                 }
             } catch {
                 // Silently fail for individual lookups
-                Self.logger.debug("Failed to fetch details for TMDB ID \(tmdbId): \(error.localizedDescription)")
+                Self.logger.debug("Failed to fetch details for TMDB ID \(key.tmdbID): \(error.localizedDescription)")
             }
         }
     }
 
     private func mediaDetails(
-        for request: MediaRequest, tmdbId: Int, service: any RequestService
+        for key: MediaKey, service: any RequestService
     ) async throws -> (String, String?) {
-        if request.type == .movie {
-            let details = try await service.getMovieDetails(tmdbId: tmdbId)
+        if key.type == .movie {
+            let details = try await service.getMovieDetails(tmdbId: key.tmdbID)
             return (details.title, details.posterPath)
         }
-        let details = try await service.getTVDetails(tmdbId: tmdbId)
+        let details = try await service.getTVDetails(tmdbId: key.tmdbID)
         return (details.name, details.posterPath)
     }
 }

@@ -338,6 +338,9 @@ public final class AppState: ObservableObject {
         guard let context = modelContext else { return }
 
         let wasFlagged = configuration.isActive
+        if configuration.id == activeServerID {
+            clearJellyseerrPermissions()
+        }
         KeychainManager.shared.deleteServerCredentials(for: configuration.id)
         context.delete(configuration)
 
