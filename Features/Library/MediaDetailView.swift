@@ -202,6 +202,7 @@ struct MediaDetailView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .plainButtonStyleOnMac()
         }
     }
 
@@ -285,6 +286,7 @@ struct MediaDetailView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             })
+            .plainButtonStyleOnMac()
             .disabled(isRequestingMedia)
         }
     }

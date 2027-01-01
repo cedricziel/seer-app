@@ -1,3 +1,4 @@
+import SeerUI
 import SwiftUI
 
 // MARK: - Overview Section
@@ -42,6 +43,7 @@ private struct MeasuredOverviewText: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+                .plainButtonStyleOnMac()
             }
         }
     }

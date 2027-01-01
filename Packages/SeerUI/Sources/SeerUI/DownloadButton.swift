@@ -92,6 +92,7 @@ public struct DownloadButton: View {
             .foregroundStyle(foregroundColor)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
+        .plainButtonStyleOnMac()
         .disabled(state == .pending || state == .waitingForWiFi)
         .contextMenu {
             contextMenuItems
