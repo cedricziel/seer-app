@@ -14,7 +14,7 @@
 
 ## 2. Tests (red)
 
-- [ ] 2.1 UI test: ⌘3 on iPad Pro 13" regular landscape simulator
+- [ ] 2.1 UI test: ⌘5 on iPad Pro 13" regular landscape simulator
   switches to Search tab and focuses search field — covers Scenario
   `iPad regular width keyboard shortcut switches tabs`.
 - [ ] 2.2 UI test: ⌘1 on iPhone 17 compact portrait simulator with
@@ -57,7 +57,7 @@
   `CommandGroup(.replacing: .sidebar)` with five tab buttons each with
   `keyboardShortcut("1"..."5")` wired to `TabSelection`.
   On main: no `Commands` builder. Zero-sized buttons in `MainTabView` bind
-  ⌘1–⌘5 in the order of the proposal and the tab bar.
+  ⌘1–⌘5 in the order of the proposal and the tab bar (Search last).
 - [ ] 3.3 Add `@FocusState searchFieldFocused` in `SearchView`, bind
   via `searchFocused(_:)`; expose ⌘F via `CommandGroup` that calls
   `tabSelection.requestSearchFocus()`. Active surface observes and
