@@ -14,7 +14,7 @@ enum LibraryGridDestination: Hashable {
     case recentlyAdded
 }
 
-/// Full-screen grid of media items for a library or the cross-library
+/// Grid of media items for a library or the cross-library
 /// "Recently Added" feed, with sort and filter controls and paging.
 ///
 /// Owns its own `LibraryViewModel` instance (constructed from the shared
@@ -25,23 +25,9 @@ enum LibraryGridDestination: Hashable {
 /// `isRecentlyAddedFeed`) as part of normal navigation, so sharing one
 /// instance between them would let popping this screen silently corrupt
 /// Library home's own toolbar filter and currently-selected library.
-///
-/// When the caller passes `selectedItem` (the Library split view on iPad /
-/// Mac, when both columns are visible), item taps *select* into the caller's
-/// detail column instead of pushing `MediaDetailView` onto this screen's own
-/// `NavigationStack`. The full `MediaItem` is handed over because this grid's
-/// `LibraryViewModel` instance intentionally doesn't share `mediaItems` with
-/// the home screen's (see above), so the detail column could not resolve an
-/// id from its own collections.
 struct LibraryGridView: View {
     let destination: LibraryGridDestination
     let appState: AppState
-    /// Detail-column selection, supplied by a caller whose split view is
-    /// showing a detail column and wants grid taps routed there instead of
-    /// pushed onto this screen's `NavigationStack`. `nil` (the default)
-    /// pushes. The caller decides — this view's own `horizontalSizeClass`
-    /// is compact inside a split view column and cannot be used for that.
-    let selectedItem: Binding<MediaItem?>?
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @StateObject private var viewModel: LibraryViewModel
@@ -53,10 +39,9 @@ struct LibraryGridView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedItemForPlayback: MediaItem?
 
-    init(destination: LibraryGridDestination, appState: AppState, selectedItem: Binding<MediaItem?>? = nil) {
+    init(destination: LibraryGridDestination, appState: AppState) {
         self.destination = destination
         self.appState = appState
-        self.selectedItem = selectedItem
         _viewModel = StateObject(wrappedValue: LibraryViewModel(appState: appState))
     }
 
@@ -209,25 +194,13 @@ struct LibraryGridView: View {
         }
     }
 
-    /// Routes to the caller-supplied `selectedItem` when one was provided,
-    /// otherwise pushes `MediaDetailView` via the `MediaItem`
-    /// `navigationDestination` declared by whichever `NavigationStack`
-    /// hosts this screen.
-    @ViewBuilder
+    /// Pushes onto whichever `NavigationStack` hosts this screen; that stack
+    /// declares the `MediaItem` destination.
     private func gridLink(for item: MediaItem) -> some View {
-        if let selectedItem {
-            Button {
-                selectedItem.wrappedValue = item
-            } label: {
-                gridCell(for: item)
-            }
-            .buttonStyle(.plain)
-        } else {
-            NavigationLink(value: item) {
-                gridCell(for: item)
-            }
-            .buttonStyle(.plain)
+        NavigationLink(value: item) {
+            gridCell(for: item)
         }
+        .buttonStyle(.plain)
     }
 
     private func gridCell(for item: MediaItem) -> some View {

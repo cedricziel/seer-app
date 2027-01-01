@@ -28,11 +28,7 @@ private struct LibraryContentView: View {
     @StateObject private var viewModel: LibraryViewModel
     @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
     @State private var selectedItemForPlayback: MediaItem?
-    @State private var path = NavigationPath()
-    @State private var splitSelection: MediaItem?
-    /// Bumped on every selection so re-opening the same title still resets the
-    /// detail column's own navigation stack.
-    @State private var selectionToken = 0
+    @State private var navigation = LibraryNavigationState()
     #if !os(tvOS) && !os(macOS)
         @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -42,7 +38,7 @@ private struct LibraryContentView: View {
         private let recentlyAddedCardWidth: CGFloat = 140
     #endif
 
-    /// Regular-width layouts get a content column plus a media detail column.
+    /// Regular-width layouts get a library sidebar plus a content column.
     /// tvOS always stays a single stack; native macOS always splits.
     private var usesSplitLayout: Bool {
         #if os(tvOS)
@@ -65,23 +61,15 @@ private struct LibraryContentView: View {
             .task { await viewModel.loadHome(modelContext: modelContext, networkMonitor: networkMonitor) }
             .task(id: [router.pendingMedia?.id, appState.activeServerID]) {
                 await router.consumePendingMedia(resolve: resolveRoute) { item in
-                    path = NavigationPath()
+                    navigation.select(.home)
                     showDetails(for: item)
                 }
             }
             .onDisappear { viewModel.cancelAllTasks() }
-            .onChange(of: usesSplitLayout) { _, isSplit in
-                // A title open in the detail column must follow the layout:
-                // push it when the window narrows, show it beside the content
-                // when the window widens again.
-                path = NavigationPath()
-                if !isSplit, let item = splitSelection {
-                    path.append(item)
-                }
-            }
+            .onChange(of: usesSplitLayout, initial: true) { _, isSplit in navigation.adapt(toSidebar: isSplit) }
+            .onChange(of: viewModel.libraries) { _, libraries in navigation.reconcile(libraries: libraries) }
             .onChange(of: appState.activeServerID) {
-                path = NavigationPath()
-                splitSelection = nil
+                navigation.select(.home)
                 viewModel.serverChanged()
                 Task { await viewModel.refresh() }
             }
@@ -126,7 +114,7 @@ private struct LibraryContentView: View {
         #if os(tvOS)
             homeStack
         #else
-            if usesSplitLayout {
+            if navigation.isSidebar ?? usesSplitLayout {
                 splitLayout
             } else {
                 homeStack
@@ -135,60 +123,73 @@ private struct LibraryContentView: View {
     }
 
     #if !os(tvOS)
-        /// Content column (home plus pushed grids) beside a media detail column.
         private var splitLayout: some View {
             NavigationSplitView {
-                NavigationStack(path: $path) {
-                    homeRoot
+                LibrarySidebar(libraries: viewModel.libraries, selection: navigation.section) {
+                    navigation.select($0)
                 }
-                .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
+                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
             } detail: {
-                LibraryDetailColumn(
-                    selectedItem: splitSelection,
-                    selectionToken: selectionToken,
-                    viewModel: viewModel
-                )
+                NavigationStack(path: $navigation.path) {
+                    withDestinations(
+                        detailRoot.toolbar {
+                            ToolbarItem(placement: .primaryAction) { SettingsButton() }
+                        }
+                    )
+                }
             }
             .navigationSplitViewStyle(.balanced)
+        }
+
+        @ViewBuilder
+        private var detailRoot: some View {
+            if case let .library(library) = navigation.section {
+                // Each library needs its own grid state.
+                LibraryGridView(destination: .library(library), appState: appState)
+                    .id(library.id)
+            } else {
+                homeRoot.navigationTitle("Home")
+            }
         }
     #endif
 
     private var homeStack: some View {
-        NavigationStack(path: $path) {
-            homeRoot
+        NavigationStack(path: $navigation.path) {
+            withDestinations(
+                homeRoot
+                    .navigationTitle("Library")
+                    .toolbar { toolbarContent }
+            )
         }
     }
 
-    /// Root screen of the home stack: loading/error switch, the toolbar,
-    /// and the push destinations. Everything here is *inside* the
-    /// `NavigationStack` so the toolbar items land in its navigation bar.
+    /// Loading/error switch for the Library home screen.
+    @ViewBuilder
     private var homeRoot: some View {
-        Group {
-            if viewModel.isLoading, viewModel.libraries.isEmpty, viewModel.continueWatching.isEmpty {
-                LoadingView(message: "Loading library...")
-            } else if let error = hostAwareErrorMessage, viewModel.libraries.isEmpty {
-                ErrorView(error: error) {
-                    Task { await viewModel.refresh() }
-                }
-            } else {
-                contentView
+        if viewModel.isLoading, viewModel.libraries.isEmpty, viewModel.continueWatching.isEmpty {
+            LoadingView(message: "Loading library...")
+        } else if let error = hostAwareErrorMessage, viewModel.libraries.isEmpty {
+            ErrorView(error: error) {
+                Task { await viewModel.refresh() }
             }
+        } else {
+            contentView
         }
-        .navigationTitle("Library")
-        .toolbar { toolbarContent }
-        .navigationDestination(for: MediaItem.self) { item in
-            MediaDetailView(item: item, source: .library, viewModel: viewModel)
-        }
-        .navigationDestination(for: MediaItem.Person.self) { person in
-            PersonDetailView(person: person, appState: appState)
-        }
-        .navigationDestination(for: LibraryGridDestination.self) { destination in
-            LibraryGridView(
-                destination: destination,
-                appState: appState,
-                selectedItem: usesSplitLayout ? splitSelectionBinding : nil
-            )
-        }
+    }
+
+    /// Push destinations, applied to the root *inside* each `NavigationStack`.
+    private func withDestinations(_ root: some View) -> some View {
+        root
+            .navigationDestination(for: MediaItem.self) { item in
+                MediaDetailView(item: item, source: .library, viewModel: viewModel)
+                    .onAppear { navigation.didShow(item) }
+            }
+            .navigationDestination(for: MediaItem.Person.self) { person in
+                PersonDetailView(person: person, appState: appState)
+            }
+            .navigationDestination(for: LibraryGridDestination.self) { destination in
+                LibraryGridView(destination: destination, appState: appState)
+            }
     }
 
     private var hostAwareErrorMessage: String? {
@@ -217,7 +218,9 @@ private struct LibraryContentView: View {
                 if onboardingManager.isFirstLaunchAfterSetup {
                     firstTimeTipSection
                 }
-                chipRow
+                if !usesSplitLayout {
+                    chipRow
+                }
                 continueWatchingBlock
                 recentlyAddedBlock
             }
@@ -245,14 +248,14 @@ private struct LibraryContentView: View {
     }
 
     private func openGrid(_ destination: LibraryGridDestination) {
-        path.append(destination)
+        navigation.path.append(destination)
     }
 
     @ViewBuilder
     private var chipRow: some View {
         if !viewModel.libraries.isEmpty {
             LibraryChipRow(libraries: viewModel.libraries) { library in
-                openGrid(.library(library))
+                navigation.open(library)
             }
         }
     }
@@ -268,11 +271,16 @@ private struct LibraryContentView: View {
         }
     }
 
+    /// A full-width 16:9 hero would fill a wide column's whole height.
+    private var heroMaxWidth: CGFloat {
+        usesSplitLayout ? 560 : .infinity
+    }
+
     private var continueWatchingSkeleton: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Continue Watching").font(.title2).fontWeight(.bold).padding(.horizontal)
             #if !os(tvOS)
-                SkeletonHeroRow().padding(.horizontal)
+                SkeletonHeroRow().frame(maxWidth: heroMaxWidth).padding(.horizontal)
             #endif
             SkeletonLandscapeRow()
         }
@@ -285,7 +293,7 @@ private struct LibraryContentView: View {
                 landscapeRow(items: Array(viewModel.continueWatching.prefix(4)))
             #else
                 if let hero = viewModel.continueWatching.first {
-                    heroCard(for: hero).padding(.horizontal)
+                    heroCard(for: hero).frame(maxWidth: heroMaxWidth).padding(.horizontal)
                 }
                 let rest = Array(viewModel.continueWatching.dropFirst())
                 if !rest.isEmpty {
@@ -448,19 +456,12 @@ private struct LibraryContentView: View {
             }
         }
 
-        return Group {
-            if usesSplitLayout {
-                Button { selectInDetail(item) } label: { card }
-                    .buttonStyle(.plain)
-            } else {
-                NavigationLink(value: item) { card }
-                    .buttonStyle(.plain)
-            }
-        }
-        .mediaContextMenu(
-            config: contextMenuConfig(for: item, canPlay: item.isPlayable, showDetails: false),
-            actions: contextMenuActions(for: item, canPlay: item.isPlayable)
-        )
+        return NavigationLink(value: item) { card }
+            .buttonStyle(.plain)
+            .mediaContextMenu(
+                config: contextMenuConfig(for: item, canPlay: item.isPlayable, showDetails: false),
+                actions: contextMenuActions(for: item, canPlay: item.isPlayable)
+            )
     }
 
     private var downloadedBadge: some View {
@@ -513,29 +514,7 @@ private struct LibraryContentView: View {
     }
 
     private func showDetails(for item: MediaItem) {
-        if usesSplitLayout {
-            selectInDetail(item)
-        } else {
-            splitSelection = item
-            path.append(item)
-        }
-    }
-
-    /// Selects a title in the detail column (or, when the window is compact,
-    /// leaves it so the selection survives a rotation into regular width).
-    private func selectInDetail(_ item: MediaItem) {
-        splitSelection = item
-        selectionToken += 1
-    }
-
-    private var splitSelectionBinding: Binding<MediaItem?> {
-        Binding(
-            get: { splitSelection },
-            set: { newValue in
-                splitSelection = newValue
-                selectionToken += 1
-            }
-        )
+        navigation.show(item)
     }
 }
 
