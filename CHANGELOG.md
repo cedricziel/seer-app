@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.9.0](https://github.com/cedricziel/seer-app/compare/v0.8.4...v0.9.0) (2027-01-01)
+
+
+### Features
+
+* **brand:** new Flowmark mark and regenerated icons ([#155](https://github.com/cedricziel/seer-app/issues/155)) ([8ea8ef5](https://github.com/cedricziel/seer-app/commit/8ea8ef5d6bf906af4a04f97356f5061f29e9df8e))
+* iPad content/detail Library split, Flowmark naming, privacy manifest ([#152](https://github.com/cedricziel/seer-app/issues/152)) ([6b85c92](https://github.com/cedricziel/seer-app/commit/6b85c92161b17033c204daf0c428576e61490847))
+* **notifications:** add settings, foreground permission prompt, and own-request filtering ([#169](https://github.com/cedricziel/seer-app/issues/169)) ([6798280](https://github.com/cedricziel/seer-app/commit/67982801d1317df3d37d8c34084db58478872a12))
+
+
+### Bug Fixes
+
+* **app:** keep tabs and links separate in each window ([#191](https://github.com/cedricziel/seer-app/issues/191)) ([8b5a073](https://github.com/cedricziel/seer-app/commit/8b5a073f3259a21bb4d5b491761cde8cb0b6f08a))
+* **auth:** remove only the login the server rejected ([#204](https://github.com/cedricziel/seer-app/issues/204)) ([22ffa1b](https://github.com/cedricziel/seer-app/commit/22ffa1b0c9509b569f6bd9e8be472a78b886c5eb))
+* correctness pass across offline cache, auth, downloads and playback ([#151](https://github.com/cedricziel/seer-app/issues/151)) ([f10a1e3](https://github.com/cedricziel/seer-app/commit/f10a1e3e1147fbbc4524ec4d1d76131c9e77a643))
+* **deps:** update packages that have security advisories ([#172](https://github.com/cedricziel/seer-app/issues/172)) ([2949680](https://github.com/cedricziel/seer-app/commit/29496802e9a85973d861d7e1d15c29f6dc1927a6))
+* **discover:** request from the detail sheet, including remaining seasons and 4K ([#200](https://github.com/cedricziel/seer-app/issues/200)) ([8b66578](https://github.com/cedricziel/seer-app/commit/8b66578ce3162c0507657bac04d8e4edf41a35cd))
+* **downloads:** fail a download that ends well before its runtime ([#184](https://github.com/cedricziel/seer-app/issues/184)) ([f8d0fe9](https://github.com/cedricziel/seer-app/commit/f8d0fe9a97318f55c8b1dc6c0649193cf0d27e2a))
+* **downloads:** keep a finished file when recovery runs before its event ([#182](https://github.com/cedricziel/seer-app/issues/182)) ([698b1e5](https://github.com/cedricziel/seer-app/commit/698b1e5ba3c9296dc957782eb4761dc5f2a6ba4c))
+* **downloads:** keep download notifications across background and cold launches ([#167](https://github.com/cedricziel/seer-app/issues/167)) ([51bf652](https://github.com/cedricziel/seer-app/commit/51bf652eee28650dd45966b7a40e2ded9324bb61))
+* **downloads:** pause from the episode row and hide settings without effect ([#185](https://github.com/cedricziel/seer-app/issues/185)) ([1e8d565](https://github.com/cedricziel/seer-app/commit/1e8d56521b6a7434dbb3d45cddbd0cd8c26098f0))
+* **downloads:** show fetched bytes instead of 0% for unknown sizes ([#186](https://github.com/cedricziel/seer-app/issues/186)) ([5a04ad7](https://github.com/cedricziel/seer-app/commit/5a04ad7ce1c3b7b76801bac484fd0449a53dae5b))
+* **downloads:** start on Ethernet, resume waiting rows, stop duplicate rows ([#181](https://github.com/cedricziel/seer-app/issues/181)) ([9bea5ec](https://github.com/cedricziel/seer-app/commit/9bea5ec5a912e1df74b253ed2eabad06637e91e0))
+* **intents:** make Shortcuts actions work without a window ([#189](https://github.com/cedricziel/seer-app/issues/189)) ([47953f4](https://github.com/cedricziel/seer-app/commit/47953f4734770b7b6c781c66a4377403bc6d7e17))
+* **intents:** request seasons for shows from Siri and Shortcuts ([#180](https://github.com/cedricziel/seer-app/issues/180)) ([0ca7efe](https://github.com/cedricziel/seer-app/commit/0ca7efe807d956783da2d2b5eeaf3bca30607742))
+* **jellyfin:** load every season and episode, not the first 100 ([#193](https://github.com/cedricziel/seer-app/issues/193)) ([da6d00f](https://github.com/cedricziel/seer-app/commit/da6d00f043c26693397e8c5e4e0fbf6c118eb2a4))
+* **jellyseerr:** fix punctuated searches, unknown statuses and trending people ([#179](https://github.com/cedricziel/seer-app/issues/179)) ([8ef7bc5](https://github.com/cedricziel/seer-app/commit/8ef7bc5cac3afa126de7a0c85410596d5bac3847))
+* **library:** ignore outdated responses and keep the cached-data notice ([#195](https://github.com/cedricziel/seer-app/issues/195)) ([e06d4ce](https://github.com/cedricziel/seer-app/commit/e06d4ce9957e844c820ad2d75a80a275ee97991e))
+* **library:** name the show on recently added episode cards ([#153](https://github.com/cedricziel/seer-app/issues/153)) ([51bb2e5](https://github.com/cedricziel/seer-app/commit/51bb2e51dfc57cb2a88dcfe26155c347e27db4ec))
+* **library:** show seasons before caching the whole series ([#196](https://github.com/cedricziel/seer-app/issues/196)) ([c6e1a53](https://github.com/cedricziel/seer-app/commit/c6e1a53cae93c3715251ec7e653040535caa140f))
+* **notifications:** name request notifications and stop losing them ([#171](https://github.com/cedricziel/seer-app/issues/171)) ([8423752](https://github.com/cedricziel/seer-app/commit/84237522ca8fa8b14db71df2204111576294ca90))
+* **notifications:** start request polling and run it in the background ([#168](https://github.com/cedricziel/seer-app/issues/168)) ([d62e16f](https://github.com/cedricziel/seer-app/commit/d62e16f46d2b6c893f6844e9658131ed8e780c54))
+* **offline:** collapse duplicate rows without losing their children ([#194](https://github.com/cedricziel/seer-app/issues/194)) ([b7b0db6](https://github.com/cedricziel/seer-app/commit/b7b0db6caaa1e7baac72ebc02893b22464c47dfb))
+* **offline:** drop finished items from cached Continue Watching ([#192](https://github.com/cedricziel/seer-app/issues/192)) ([b8137c9](https://github.com/cedricziel/seer-app/commit/b8137c9bdcbbaeae63261dd7fbf2bc21eff1b294))
+* **offline:** keep series cached for large libraries ([#188](https://github.com/cedricziel/seer-app/issues/188)) ([724d8f6](https://github.com/cedricziel/seer-app/commit/724d8f664bba8bef34785952502f040af014b929))
+* **onboarding:** keep working logins and ignore late server checks ([#173](https://github.com/cedricziel/seer-app/issues/173)) ([ddb3597](https://github.com/cedricziel/seer-app/commit/ddb359756edfbe135bf78dfe199f497c3a6483ba))
+* **playback:** keep one video with Picture in Picture ([#197](https://github.com/cedricziel/seer-app/issues/197)) ([8b39812](https://github.com/cedricziel/seer-app/commit/8b398128e752914bc9a5116fb5b212401181e15c))
+* **playback:** release the audio session and Now Playing on close ([#199](https://github.com/cedricziel/seer-app/issues/199)) ([87d9950](https://github.com/cedricziel/seer-app/commit/87d99502d31369058776199abff1289d82ded9e2))
+* **playback:** request the original file for direct play ([#165](https://github.com/cedricziel/seer-app/issues/165)) ([dbe1b6d](https://github.com/cedricziel/seer-app/commit/dbe1b6d342732bfe814d1b4983f3a9d3f97cca50))
+* **playback:** resume on retry and show errors on Apple TV ([#190](https://github.com/cedricziel/seer-app/issues/190)) ([816ab7e](https://github.com/cedricziel/seer-app/commit/816ab7ebb92aa1eb450619c1300f6d3f94a40034))
+* **requests:** admin controls, list refresh and request titles ([#202](https://github.com/cedricziel/seer-app/issues/202)) ([8d01ad7](https://github.com/cedricziel/seer-app/commit/8d01ad7740950477fa8a3801c37c2b60d4de4620))
+* **servers:** keep the active server separate on each device ([#174](https://github.com/cedricziel/seer-app/issues/174)) ([fd2342c](https://github.com/cedricziel/seer-app/commit/fd2342c403d8f341a7b1581dc0f2f463481fe092))
+* **servers:** refresh a known server instead of adding it twice ([#176](https://github.com/cedricziel/seer-app/issues/176)) ([593f1c3](https://github.com/cedricziel/seer-app/commit/593f1c36720f61e25f5346596ffc937edd2486a0))
+* **shortcuts:** match Command-4 and Command-5 to the tab order ([#178](https://github.com/cedricziel/seer-app/issues/178)) ([7581db9](https://github.com/cedricziel/seer-app/commit/7581db93c719716942fda708663fc8f44ddbb029))
+* **telemetry:** record launch, memory and CPU metrics from MetricKit ([#177](https://github.com/cedricziel/seer-app/issues/177)) ([8a74aec](https://github.com/cedricziel/seer-app/commit/8a74aece0b71215a46370460225a50ca63e3b4a6))
+
 ## [0.8.4](https://github.com/cedricziel/seer-app/compare/v0.8.3...v0.8.4) (2026-10-31)
 
 
