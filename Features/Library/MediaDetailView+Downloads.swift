@@ -1,5 +1,6 @@
 import DownloadClient
 import JellyfinClient
+import NotificationClient
 import SeerCore
 import SeerUI
 import SwiftUI
@@ -15,6 +16,7 @@ extension MediaDetailView {
 
         await downloadFeedback.perform {
             try await manager.downloadItem(item, serverID: appState.activeServerKey ?? "default")
+            notificationManager?.promptForPermission()
         }
     }
 
@@ -79,6 +81,7 @@ extension MediaDetailView {
         let serverID = appState.activeServerKey ?? "default"
         await downloadFeedback.perform {
             try await manager.downloadItem(episode, serverID: serverID)
+            notificationManager?.promptForPermission()
         }
     }
 

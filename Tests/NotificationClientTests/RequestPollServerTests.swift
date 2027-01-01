@@ -64,6 +64,11 @@ import XCTest
                 {"pageInfo":{"pages":1,"pageSize":50,"results":2,"page":1},
                 "results":[\(Self.request(7, type: "movie")),\(Self.request(8, type: "tv"))]}
                 """
+            case "/api/v1/auth/me":
+                """
+                {"id":1,"userType":3,"permissions":32,"createdAt":"2026-01-01",
+                "updatedAt":"2026-01-01","requestCount":2}
+                """
             case "/api/v1/movie/507": #"{"id":507,"title":"Stub Movie"}"#
             case "/api/v1/tv/508": #"{"id":508,"name":"Stub Show"}"#
             default: nil

@@ -54,6 +54,14 @@ struct SettingsView: View {
                         Label("Downloads", systemImage: "arrow.down.circle")
                     }
 
+                    #if !os(tvOS)
+                        NavigationLink {
+                            NotificationSettingsView()
+                        } label: {
+                            Label("Notifications", systemImage: "bell")
+                        }
+                    #endif
+
                     NavigationLink {
                         PrivacySettingsView()
                     } label: {

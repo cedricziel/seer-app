@@ -47,7 +47,7 @@ public final class CachedRequestStatus {
 public enum RequestStatusChange: Sendable {
     case approved(requestID: Int, title: String?)
     case available(requestID: Int, title: String?)
-    case declined(requestID: Int, title: String?)
+    case declined(requestID: Int, title: String?, isOwn: Bool = true)
 
     /// Human-readable status description for notifications
     public var notificationTitle: String {
@@ -70,17 +70,23 @@ public enum RequestStatusChange: Sendable {
         case let .available(_, title):
             title.map { "\"\($0)\" is now available to watch." }
                 ?? "A requested title is now available to watch."
-        case let .declined(_, title):
-            title.map { "Your request for \"\($0)\" was declined." }
+        case let .declined(_, title, isOwn):
+            title.map { "\(isOwn ? "Your" : "A") request for \"\($0)\" was declined." }
                 ?? "A media request was declined."
         }
+    }
+
+    /// The same change, worded for a request someone else made.
+    var forAnotherUser: Self {
+        guard case let .declined(id, title, _) = self else { return self }
+        return .declined(requestID: id, title: title, isOwn: false)
     }
 
     public var requestID: Int {
         switch self {
         case let .approved(id, _),
              let .available(id, _),
-             let .declined(id, _):
+             let .declined(id, _, _):
             id
         }
     }
@@ -90,7 +96,7 @@ public enum RequestStatusChange: Sendable {
         switch self {
         case let .approved(_, title),
              let .available(_, title),
-             let .declined(_, title):
+             let .declined(_, title, _):
             title
         }
     }
@@ -99,7 +105,7 @@ public enum RequestStatusChange: Sendable {
         switch self {
         case .approved: .approved(requestID: requestID, title: title)
         case .available: .available(requestID: requestID, title: title)
-        case .declined: .declined(requestID: requestID, title: title)
+        case let .declined(_, _, isOwn): .declined(requestID: requestID, title: title, isOwn: isOwn)
         }
     }
 }

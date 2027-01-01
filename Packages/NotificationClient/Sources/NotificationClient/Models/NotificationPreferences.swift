@@ -28,6 +28,11 @@ public final class NotificationPreferences {
     /// Notify when auto-downloads complete
     public var autoDownloadEnabled: Bool
 
+    // MARK: - Scope
+
+    /// Also notify about requests other people made on the Jellyseerr server
+    public var everyonesRequestsEnabled: Bool = false
+
     // MARK: - Initialization
 
     public init(
@@ -36,7 +41,8 @@ public final class NotificationPreferences {
         requestApprovedEnabled: Bool = true,
         requestAvailableEnabled: Bool = true,
         requestDeclinedEnabled: Bool = true,
-        autoDownloadEnabled: Bool = true
+        autoDownloadEnabled: Bool = true,
+        everyonesRequestsEnabled: Bool = false
     ) {
         self.downloadCompletionEnabled = downloadCompletionEnabled
         self.downloadFailureEnabled = downloadFailureEnabled
@@ -44,6 +50,7 @@ public final class NotificationPreferences {
         self.requestAvailableEnabled = requestAvailableEnabled
         self.requestDeclinedEnabled = requestDeclinedEnabled
         self.autoDownloadEnabled = autoDownloadEnabled
+        self.everyonesRequestsEnabled = everyonesRequestsEnabled
     }
 }
 
@@ -57,6 +64,7 @@ public struct NotificationPreferenceValues: Sendable, Equatable {
     public var requestAvailableEnabled: Bool
     public var requestDeclinedEnabled: Bool
     public var autoDownloadEnabled: Bool
+    public var everyonesRequestsEnabled: Bool
 
     public init(
         downloadCompletionEnabled: Bool = true,
@@ -64,7 +72,8 @@ public struct NotificationPreferenceValues: Sendable, Equatable {
         requestApprovedEnabled: Bool = true,
         requestAvailableEnabled: Bool = true,
         requestDeclinedEnabled: Bool = true,
-        autoDownloadEnabled: Bool = true
+        autoDownloadEnabled: Bool = true,
+        everyonesRequestsEnabled: Bool = false
     ) {
         self.downloadCompletionEnabled = downloadCompletionEnabled
         self.downloadFailureEnabled = downloadFailureEnabled
@@ -72,6 +81,7 @@ public struct NotificationPreferenceValues: Sendable, Equatable {
         self.requestAvailableEnabled = requestAvailableEnabled
         self.requestDeclinedEnabled = requestDeclinedEnabled
         self.autoDownloadEnabled = autoDownloadEnabled
+        self.everyonesRequestsEnabled = everyonesRequestsEnabled
     }
 }
 
@@ -84,7 +94,8 @@ extension NotificationPreferences {
             requestApprovedEnabled: requestApprovedEnabled,
             requestAvailableEnabled: requestAvailableEnabled,
             requestDeclinedEnabled: requestDeclinedEnabled,
-            autoDownloadEnabled: autoDownloadEnabled
+            autoDownloadEnabled: autoDownloadEnabled,
+            everyonesRequestsEnabled: everyonesRequestsEnabled
         )
     }
 
@@ -96,6 +107,7 @@ extension NotificationPreferences {
         requestAvailableEnabled = values.requestAvailableEnabled
         requestDeclinedEnabled = values.requestDeclinedEnabled
         autoDownloadEnabled = values.autoDownloadEnabled
+        everyonesRequestsEnabled = values.everyonesRequestsEnabled
     }
 
     convenience init(values: NotificationPreferenceValues) {
@@ -105,7 +117,8 @@ extension NotificationPreferences {
             requestApprovedEnabled: values.requestApprovedEnabled,
             requestAvailableEnabled: values.requestAvailableEnabled,
             requestDeclinedEnabled: values.requestDeclinedEnabled,
-            autoDownloadEnabled: values.autoDownloadEnabled
+            autoDownloadEnabled: values.autoDownloadEnabled,
+            everyonesRequestsEnabled: values.everyonesRequestsEnabled
         )
     }
 }

@@ -10,15 +10,6 @@ public final class DownloadNotificationService {
         self.notificationManager = notificationManager
     }
 
-    /// A download can finish during launch, before the manager has loaded preferences.
-    /// `nil` afterwards means use defaults (enabled).
-    private func loadedPreferences() async -> NotificationPreferenceValues? {
-        if notificationManager.preferences == nil {
-            await notificationManager.refresh()
-        }
-        return notificationManager.preferences
-    }
-
     // MARK: - Download Completed
 
     /// Send notification for completed download
@@ -28,7 +19,8 @@ public final class DownloadNotificationService {
         serverID: String,
         isAutoDownload: Bool = false
     ) async {
-        let prefs = await loadedPreferences()
+        // Check preferences (nil means use defaults = enabled)
+        let prefs = notificationManager.preferences
 
         if isAutoDownload, prefs?.autoDownloadEnabled == false {
             return
@@ -70,7 +62,7 @@ public final class DownloadNotificationService {
         errorMessage: String,
         serverID: String
     ) async {
-        if await loadedPreferences()?.downloadFailureEnabled == false {
+        if notificationManager.preferences?.downloadFailureEnabled == false {
             return
         }
 

@@ -10,6 +10,9 @@ public final class NotificationManager: NSObject {
     /// Whether notifications are currently authorized
     public private(set) var isAuthorized: Bool = false
 
+    /// System permission state. Nil until first read.
+    public private(set) var authorizationStatus: UNAuthorizationStatus?
+
     /// User's notification preferences
     public private(set) var preferences: NotificationPreferenceValues?
 
@@ -36,6 +39,10 @@ public final class NotificationManager: NSObject {
     init(modelContainer: ModelContainer, notificationCenter: any NotificationCenterClient) {
         store = NotificationStore(modelContainer: modelContainer)
         self.notificationCenter = notificationCenter
+        // Read synchronously: a background download can finish before the first
+        // refresh, and it must not ignore what the user switched off.
+        let stored = try? ModelContext(modelContainer).fetch(FetchDescriptor<NotificationPreferences>())
+        preferences = stored.map { $0.first?.values ?? NotificationPreferenceValues() }
         super.init()
     }
 
@@ -81,9 +88,17 @@ public final class NotificationManager: NSObject {
         }
     }
 
+    /// Asks for permission after something the user just did, without making
+    /// that action wait for the answer. Does nothing once the user has answered.
+    @discardableResult
+    public func promptForPermission() -> Task<Void, Never> {
+        Task { await requestPermissionIfNeeded() }
+    }
+
     @discardableResult
     func refreshAuthorization() async -> UNAuthorizationStatus {
         let status = await notificationCenter.authorizationStatus()
+        authorizationStatus = status
         isAuthorized = status == .authorized || status == .provisional
         return status
     }
@@ -92,10 +107,20 @@ public final class NotificationManager: NSObject {
 
     /// Update notification preferences
     public func updatePreferences(_ update: (inout NotificationPreferenceValues) -> Void) async throws {
-        var prefs = try await store.fetchPreferences()
+        var prefs = if let preferences {
+            preferences
+        } else {
+            try await store.fetchPreferences()
+        }
         update(&prefs)
-        try await store.savePreferences(prefs)
+        // Publish before suspending, so overlapping changes build on each other.
         preferences = prefs
+        do {
+            try await store.savePreferences(prefs)
+        } catch {
+            preferences = try? await store.fetchPreferences()
+            throw error
+        }
     }
 
     // MARK: - Scheduling

@@ -114,6 +114,19 @@ final class RequestPollingSchedulingTests: XCTestCase {
         XCTAssertEqual(events, ["configure rotated", "poll"])
     }
 
+    func testAnotherSignedInUserReplacesThePoller() async {
+        let coordinator = makeCoordinator()
+        _ = await coordinator.pollOnce()
+
+        configuration = .fixture(jellyfinUserID: "other")
+        _ = await coordinator.pollOnce()
+
+        XCTAssertEqual(pollers.count, 2)
+        await assertEventually(pollers[0], contains: "retire")
+        let userID = await pollers[1].jellyfinUserID
+        XCTAssertEqual(userID, "other")
+    }
+
     func testConnectingJellyseerrStartsPolling() async {
         configuration = nil
         let coordinator = makeCoordinator()
@@ -203,21 +216,26 @@ final class RequestPollingSchedulingTests: XCTestCase {
 }
 
 private extension RequestPollingConfiguration {
-    static func fixture(apiKey: String = "key") -> Self {
-        Self(serverKey: "server", serverURL: URL(fileURLWithPath: "/jellyseerr"), apiKey: apiKey)
+    static func fixture(apiKey: String = "key", jellyfinUserID: String = "user") -> Self {
+        Self(
+            serverKey: "server", serverURL: URL(fileURLWithPath: "/jellyseerr"), apiKey: apiKey,
+            jellyfinUserID: jellyfinUserID
+        )
     }
 }
 
 private actor FakePoller: RequestStatusPolling {
     private(set) var events: [String] = []
+    private(set) var jellyfinUserID: String?
     private let result: Bool
 
     init(result: Bool) {
         self.result = result
     }
 
-    func configure(serverURL _: URL, apiKey: String) {
+    func configure(serverURL _: URL, apiKey: String, jellyfinUserID: String?) {
         events.append("configure \(apiKey)")
+        self.jellyfinUserID = jellyfinUserID
     }
 
     func startPolling() {

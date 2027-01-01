@@ -1,6 +1,7 @@
 import DownloadClient
 import JellyfinClient
 import JellyseerrClient
+import NotificationClient
 import OfflineSync
 import PlaybackClient
 import SeerCore
@@ -24,6 +25,7 @@ struct MediaDetailView: View {
     @EnvironmentObject var appState: AppState
 
     @Environment(DownloadManager.self) var downloadManager: DownloadManager?
+    @Environment(NotificationManager.self) var notificationManager: NotificationManager?
 
     @State private var isRequestingMedia: Bool = false
     @State private var requestError: String?
@@ -314,6 +316,7 @@ struct MediaDetailView: View {
                 mediaId: tmdbID
             )
             showRequestSuccess = true
+            notificationManager?.promptForPermission()
         } catch {
             requestError = error.localizedDescription
         }

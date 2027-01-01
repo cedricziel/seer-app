@@ -19,7 +19,7 @@ cleanup() {
  rm -rf "$work"
 }
 trap cleanup EXIT HUP INT TERM
-mkdir -p "$work/App" "$work/Client" "$work/Core" "$work/UI" "$work/Tests" "$evidence"
+mkdir -p "$work/App" "$work/Client" "$work/Core" "$work/UI" "$work/Notifications" "$work/Tests" "$evidence"
 
 view() {
  if [ "$mode" = before ]; then git -C "$repo" show "origin/main:$1" > "$work/App/$(basename "$1")"; else cp "$repo/$1" "$work/App/"; fi
@@ -81,6 +81,17 @@ public final class AppState: ObservableObject {
  public init() {}
 }
 SWIFT
+cat > "$work/Notifications/NotificationManager.swift" <<'SWIFT'
+import Observation
+
+@MainActor
+@Observable
+public final class NotificationManager {
+ public private(set) var prompts = 0
+ public init() {}
+ public func promptForPermission() { prompts += 1 }
+}
+SWIFT
 cp "$repo/Packages/SeerUI/Sources/SeerUI/MediaPlaceholderColor.swift" "$work/UI/"
 cat > "$work/UI/Stubs.swift" <<'SWIFT'
 import SwiftUI
@@ -120,6 +131,7 @@ public struct RequestStatusBadge: View {
 SWIFT
 cat > "$work/App/Harness.swift" <<'SWIFT'
 import JellyseerrClient
+import NotificationClient
 import SeerCore
 import SeerUI
 import SwiftUI
@@ -127,6 +139,7 @@ import SwiftUI
 @main
 struct Harness: App {
  @StateObject private var appState = AppState()
+ @State private var notifications = NotificationManager()
  var body: some Scene {
   WindowGroup {
    NavigationStack {
@@ -136,6 +149,8 @@ struct Harness: App {
      appState: appState
     )
    }
+   .environment(notifications)
+   .safeAreaInset(edge: .bottom) { Text("Permission prompts \(notifications.prompts)") }
   }
  }
 }
@@ -163,6 +178,7 @@ final class FlowTests: XCTestCase {
   capture("\(name)-submitted")
   app.alerts.buttons["OK"].tap()
   XCTAssertFalse(app.buttons["Done"].exists)
+  XCTAssertTrue(app.staticTexts["Permission prompts 1"].waitForExistence(timeout: 5))
  }
  @MainActor func testShowRequestFromDetail() {
   let app = launch("tv")
@@ -186,6 +202,8 @@ final class FlowTests: XCTestCase {
   capture("failed")
   app.alerts.buttons["OK"].tap()
   XCTAssertTrue(app.buttons["Done"].exists)
+  app.buttons["Done"].tap()
+  XCTAssertTrue(app.staticTexts["Permission prompts 0"].waitForExistence(timeout: 5))
  }
  @MainActor func testShowRequestFromCardMenu() {
   let app = launch("tv")
@@ -231,12 +249,20 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: test.seer.flow.ui
+  NotificationClient:
+    type: framework
+    platform: iOS
+    sources: [Notifications]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: test.seer.flow.notifications
   Harness:
     type: application
     platform: iOS
     sources: [App]
     dependencies:
       - target: JellyseerrClient
+      - target: NotificationClient
       - target: SeerCore
       - target: SeerUI
     settings:
