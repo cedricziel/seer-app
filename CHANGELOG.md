@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/cedricziel/seer-app/compare/v0.9.0...v0.10.0) (2027-01-01)
+
+
+### Features
+
+* **library:** browse libraries from a sidebar on iPad and Mac ([#208](https://github.com/cedricziel/seer-app/issues/208)) ([86f7de8](https://github.com/cedricziel/seer-app/commit/86f7de83922c376a453e4d810c830c2324671aab))
+
+
+### Bug Fixes
+
+* **library:** fill Recently Added after bulk episode imports ([#207](https://github.com/cedricziel/seer-app/issues/207)) ([644ece8](https://github.com/cedricziel/seer-app/commit/644ece82b77e20fe46d6d6414743377c512aa086))
+* **library:** make home cards and tab shortcuts consistent ([#205](https://github.com/cedricziel/seer-app/issues/205)) ([d384549](https://github.com/cedricziel/seer-app/commit/d3845499623b6eec8f632513fb192600197ad24f))
+
 ## [0.9.0](https://github.com/cedricziel/seer-app/compare/v0.8.4...v0.9.0) (2027-01-01)
 
 
