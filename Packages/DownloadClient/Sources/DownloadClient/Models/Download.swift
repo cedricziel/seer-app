@@ -125,10 +125,18 @@ public final class Download {
         ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
     }
 
-    /// Formatted progress percentage
+    /// `nil` when the server did not announce a size, as for transcodes.
+    public var knownProgress: Double? {
+        totalBytes > 0 ? progress : nil
+    }
+
+    /// Percentage, or the bytes fetched so far when the size is unknown.
     public var formattedProgress: String {
-        let percentage = Int(progress * 100)
-        return "\(percentage)%"
+        if let knownProgress {
+            return "\(Int(knownProgress * 100))%"
+        }
+        guard bytesDownloaded > 0 else { return "Starting" }
+        return ByteCountFormatter.string(fromByteCount: bytesDownloaded, countStyle: .file)
     }
 
     /// Display title (includes series info for episodes)
