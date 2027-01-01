@@ -193,6 +193,7 @@ extension MediaDetailView {
             .foregroundStyle(.white)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
+        .plainButtonStyleOnMac()
     }
 
     private var progressCaption: some View {

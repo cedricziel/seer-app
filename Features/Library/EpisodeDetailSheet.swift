@@ -195,6 +195,7 @@ struct EpisodeDetailSheet: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .plainButtonStyleOnMac()
 
             Button(action: onDownload) {
                 HStack {
@@ -207,6 +208,7 @@ struct EpisodeDetailSheet: View {
                 .foregroundStyle(.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+            .plainButtonStyleOnMac()
             .disabled(
                 downloadState == .completed || downloadState == .pending
                     || downloadState == .waitingForWiFi

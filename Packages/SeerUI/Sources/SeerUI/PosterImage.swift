@@ -56,23 +56,33 @@ public struct BackdropImage: View {
     }
 
     public var body: some View {
-        KFImage(url)
-            .placeholder {
-                Rectangle()
-                    .fill(Color.posterFill)
-            }
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(height: height)
-            .clipped()
-            .overlay {
-                LinearGradient(
-                    colors: [.clear, Color.posterScrim.opacity(0.8), Color.posterScrim],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .accessibilityHidden(true)
+        faded(
+            KFImage(url)
+                .placeholder {
+                    Rectangle()
+                        .fill(Color.posterFill)
+                }
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(height: height)
+                .clipped()
+        )
+        .accessibilityHidden(true)
+    }
+
+    /// Blends the bottom edge into the page behind the image.
+    private func faded(_ image: some View) -> some View {
+        #if os(macOS)
+            // The window background can be tinted by the desktop picture, which
+            // no fixed color matches, so the image itself fades out.
+            image.mask { verticalGradient([.black, .black.opacity(0.2), .clear]) }
+        #else
+            image.overlay { verticalGradient([.clear, Color.posterScrim.opacity(0.8), Color.posterScrim]) }
+        #endif
+    }
+
+    private func verticalGradient(_ colors: [Color]) -> LinearGradient {
+        LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
     }
 }
 
