@@ -119,6 +119,10 @@ struct SeerApp: App {
         } catch {
             print("Failed to initialize DownloadManager: \(error)")
         }
+
+        // Siri and Shortcuts can launch the app without a window, so the
+        // handlers cannot wait for a view's `.task`.
+        IntentSeams.install(appState: state, downloadManager: appDelegate.downloadManager)
     }
 
     var body: some Scene {
@@ -142,7 +146,8 @@ struct SeerApp: App {
                     configureServicesCredentials()
                 }
                 .onChange(of: appState.serviceConfigurationID) { _, _ in
-                    // Covers connecting or editing Jellyseerr on the active server.
+                    // Covers a changed address, a new login on the same server, and connecting or editing Jellyseerr.
+                    downloadManager?.configure(from: appState)
                     appDelegate.requestPolling?.startPolling()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ServerDeletionEvent.deleted)) { notification in
@@ -151,9 +156,6 @@ struct SeerApp: App {
                         await downloadManager?.deleteAllDownloads(forServer: serverID.uuidString)
                         try? offlineSyncService.removeServerCache(serverConfigurationID: serverID)
                     }
-                }
-                .onChange(of: appState.jellyfinServerURL) { _, _ in
-                    downloadManager?.configure(from: appState)
                 }
                 .onChange(of: networkMonitor.isConnected) { _, isConnected in
                     if isConnected {
@@ -235,16 +237,6 @@ struct SeerApp: App {
 
         // Set app delegate as action delegate
         notifManager.actionDelegate = appDelegate
-
-        // Install production implementations for the App Intent test
-        // seams (RequestMediaIntent.submitter, SearchMediaIntent.
-        // discoverSupplement, MarkAsWatchedIntent.updater,
-        // DownloadForOfflineIntent.enqueuer). Replaces the defaults
-        // that throw `serverNotReachable`.
-        IntentSeams.install(
-            appState: appState,
-            downloadManager: downloadManager
-        )
 
         // Setup request status poller for the active server (if any)
         appDelegate.requestPolling?.startPolling()

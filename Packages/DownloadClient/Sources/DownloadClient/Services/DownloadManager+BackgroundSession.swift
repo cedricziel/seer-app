@@ -76,7 +76,9 @@ extension DownloadManager: BackgroundSessionDelegate {
         Task { @MainActor [weak self] in
             defer { finished() }
             guard let self else { return }
-            guard let downloadID = await resolveDownloadID(forTask: taskIdentifier) else {
+            let storedID = await resolveDownloadID(forTask: taskIdentifier)
+            let restartedID = tasksAwaitingCompletion.removeValue(forKey: taskIdentifier)
+            guard let downloadID = storedID ?? restartedID else {
                 // Nothing in the store refers to this task; the file is orphaned.
                 try? FileManager.default.removeItem(at: tempFileURL)
                 return
@@ -105,9 +107,13 @@ extension DownloadManager: BackgroundSessionDelegate {
     func finalizeDownload(downloadID: UUID, tempFileURL: URL) async {
         // Claim before the first suspension so a concurrent caller sees it
         guard !finalizingDownloadIDs.contains(downloadID) else { return }
+        // The size may only be in a sample that has not been written yet
+        let sampledSize = progressCoalescers[downloadID]?.totalBytes ?? 0
         clearProgressCoalescer(for: downloadID)
         finalizingDownloadIDs.insert(downloadID)
         defer { finalizingDownloadIDs.remove(downloadID) }
+        // A transfer being restarted for this row must not be installed anymore
+        startClaims.invalidate(downloadID)
         // Reconciliation gets here without a session event of its own.
         let finished = sessionManager.beginEventWork()
         defer { finished() }
@@ -134,16 +140,19 @@ extension DownloadManager: BackgroundSessionDelegate {
             )
 
             let fileSize = try await storage.fileSize(relativePath: relativePath)
+            try await rejectIncompleteFile(download, at: relativePath, size: fileSize, sampledSize: sampledSize)
             try await store.updateProgress(
                 downloadID: downloadID, progress: 1, bytesDownloaded: fileSize, totalBytes: fileSize
             )
 
             // Update download record
             try await store.updateFilePath(downloadID: downloadID, relativePath: relativePath)
+            let supersededTask = try await store.fetchDownload(id: downloadID)?.taskIdentifier
             try await store.updateState(downloadID: downloadID, state: .completed)
+            await cancelSupersededTransfer(supersededTask)
 
             // Release the slot first: announcing can wait on a permission prompt
-            await queue.markCompleted(downloadID)
+            await queue.dequeue(downloadID)
             await refresh()
 
             await notificationDelegate?.downloadDidComplete(
@@ -156,13 +165,15 @@ extension DownloadManager: BackgroundSessionDelegate {
             // Clean up intermediate file on failure
             try? FileManager.default.removeItem(at: tempFileURL)
 
+            let supersededTask = try? await store.fetchDownload(id: downloadID)?.taskIdentifier
             try? await store.updateState(
                 downloadID: downloadID,
                 state: .failed,
                 errorMessage: error.localizedDescription
             )
+            await cancelSupersededTransfer(supersededTask)
 
-            await queue.markCompleted(downloadID)
+            await queue.dequeue(downloadID)
             await refresh()
 
             await notificationDelegate?.downloadDidFail(
@@ -172,6 +183,31 @@ extension DownloadManager: BackgroundSessionDelegate {
                 serverID: download.serverID
             )
         }
+    }
+
+    /// With an announced size the transfer is already complete, so wrong runtime
+    /// metadata must not fail it; only an empty file is rejected then.
+    private func rejectIncompleteFile(
+        _ download: Download, at relativePath: String, size: Int64, sampledSize: Int64
+    ) async throws {
+        var isCutShort = false
+        if max(download.totalBytes, sampledSize) <= 0 {
+            let fileURL = await storage.fullURL(forRelativePath: relativePath)
+            isCutShort = await DownloadDurationCheck.isCutShort(
+                fileURL: fileURL, runTimeTicks: download.runTimeTicks
+            )
+        }
+        guard size == 0 || isCutShort else { return }
+        try await storage.deleteFile(relativePath: relativePath)
+        throw DownloadError.incompleteFile
+    }
+
+    /// Cancels the transfer a finished row still pointed at, so it cannot
+    /// overwrite the result. A no-op when that is the task that just finished.
+    private func cancelSupersededTransfer(_ taskIdentifier: Int?) async {
+        guard let taskIdentifier else { return }
+        sessionManager.unregisterTask(taskIdentifier)
+        _ = await sessionManager.cancelDownload(taskIdentifier: taskIdentifier, saveResumeData: false)
     }
 
     public nonisolated func downloadDidFail(taskIdentifier: Int, error: Error, resumeData: Data?) {

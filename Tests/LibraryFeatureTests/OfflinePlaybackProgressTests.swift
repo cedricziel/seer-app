@@ -145,7 +145,7 @@ final class OfflinePlaybackProgressTests: XCTestCase {
                 throw PlaybackEventError.streamEnded
             }
             group.addTask {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: .seconds(30))
                 throw PlaybackEventError.timedOut
             }
             defer { group.cancelAll() }

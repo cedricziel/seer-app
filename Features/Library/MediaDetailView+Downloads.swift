@@ -17,7 +17,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.downloadItem(item, serverID: appState.activeServerKey ?? "default")
             notificationManager?.promptForPermission()
-            await updateDownloadState()
         }
     }
 
@@ -32,7 +31,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.pauseDownload(download.id)
         }
-        await updateDownloadState()
     }
 
     func resumeDownload() async {
@@ -46,7 +44,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.resumeDownload(download.id)
         }
-        await updateDownloadState()
     }
 
     func cancelDownload() async {
@@ -60,7 +57,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.cancelDownload(download.id)
         }
-        await updateDownloadState()
     }
 
     func deleteDownload() async {
@@ -74,37 +70,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.deleteDownload(download.id)
         }
-        await updateDownloadState()
-    }
-
-    @MainActor
-    func updateDownloadState() async {
-        guard let manager = downloadManager
-        else {
-            downloadState = .notDownloaded
-            return
-        }
-
-        let serverID = appState.activeServerKey ?? "default"
-
-        if let download = await manager.download(forItemID: item.id, serverID: serverID) {
-            switch download.state {
-            case .pending:
-                downloadState = .pending
-            case .downloading:
-                downloadState = .downloading(progress: download.progress)
-            case .paused:
-                downloadState = .paused
-            case .waitingForWiFi:
-                downloadState = .waitingForWiFi
-            case .completed:
-                downloadState = .completed
-            case .failed:
-                downloadState = .failed
-            }
-        } else {
-            downloadState = .notDownloaded
-        }
     }
 
     // MARK: - Episode Download Methods
@@ -117,7 +82,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.downloadItem(episode, serverID: serverID)
             notificationManager?.promptForPermission()
-            await updateEpisodeDownloadStates(episodes: [episode])
         }
     }
 
@@ -129,7 +93,6 @@ extension MediaDetailView {
         await downloadFeedback.perform {
             try await manager.stopDownload(download.id)
         }
-        await updateEpisodeDownloadStates(episodes: [episode])
     }
 
     func downloadSeason(episodes: [MediaItem]) async {
@@ -138,48 +101,22 @@ extension MediaDetailView {
         }
     }
 
-    func updateEpisodeDownloadStates(episodes: [MediaItem]) async {
-        guard let manager = downloadManager
-        else { return }
-
-        let serverID = appState.activeServerKey ?? "default"
-        for episode in episodes {
-            if let download = await manager.download(forItemID: episode.id, serverID: serverID) {
-                switch download.state {
-                case .pending:
-                    episodeDownloadStates[episode.id] = .pending
-                case .downloading:
-                    episodeDownloadStates[episode.id] = .downloading(progress: download.progress)
-                case .paused:
-                    episodeDownloadStates[episode.id] = .paused
-                case .waitingForWiFi:
-                    episodeDownloadStates[episode.id] = .waitingForWiFi
-                case .completed:
-                    episodeDownloadStates[episode.id] = .completed
-                case .failed:
-                    episodeDownloadStates[episode.id] = .failed
-                }
-            } else {
-                episodeDownloadStates[episode.id] = .notDownloaded
-            }
-        }
-    }
-
-    /// Get download state for an episode directly from downloadManager (reactive)
-    func downloadStateFor(episodeID: String) -> DownloadButtonState {
+    /// Reads the live download, so views follow its progress and size.
+    func downloadStateFor(itemID: String) -> DownloadButtonState {
         guard let manager = downloadManager
         else { return .notDownloaded }
 
         let serverID = appState.activeServerKey ?? "default"
 
         // Use O(1) dictionary lookup instead of linear search
-        guard let download = manager.downloadSync(forItemID: episodeID, serverID: serverID) else {
+        guard let download = manager.downloadSync(forItemID: itemID, serverID: serverID) else {
             return .notDownloaded
         }
 
         switch download.state {
         case .pending: return .pending
-        case .downloading: return .downloading(progress: download.progress)
+        case .downloading:
+            return .downloading(progress: download.knownProgress, bytesDownloaded: download.bytesDownloaded)
         case .paused: return .paused
         case .waitingForWiFi: return .waitingForWiFi
         case .completed: return .completed

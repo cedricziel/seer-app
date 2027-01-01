@@ -154,6 +154,29 @@ public actor DownloadStore {
         return downloads.map(\.id)
     }
 
+    /// Reset an interrupted transfer to `.pending`, unless the row moved on since it was read.
+    func resetInterruptedDownload(downloadID: UUID, taskIdentifier: Int?) throws -> Bool {
+        let context = ModelContext(modelContainer)
+        let descriptor = FetchDescriptor<Download>(predicate: #Predicate { $0.id == downloadID })
+        guard let download = try context.fetch(descriptor).first,
+              download.state == .downloading, download.taskIdentifier == taskIdentifier else { return false }
+        download.state = .pending
+        download.errorMessage = nil
+        download.taskIdentifier = nil
+        try context.save()
+        return true
+    }
+
+    /// Keeps the stored value when the new one is unknown.
+    func updateRunTime(downloadID: UUID, runTimeTicks: Int64?) throws {
+        guard let runTimeTicks else { return }
+        let context = ModelContext(modelContainer)
+        let descriptor = FetchDescriptor<Download>(predicate: #Predicate { $0.id == downloadID })
+        guard let download = try context.fetch(descriptor).first else { return }
+        download.runTimeTicks = runTimeTicks
+        try context.save()
+    }
+
     /// Update download file path
     public func updateFilePath(downloadID: UUID, relativePath: String) throws {
         let context = ModelContext(modelContainer)

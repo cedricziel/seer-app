@@ -130,6 +130,134 @@ final class PiPPlaybackManagerTests: XCTestCase {
         XCTAssertEqual(player.playCalls, 0)
     }
 
+    func testPipDidStop_afterCompletedRestore_keepsTheRestoredVideo() {
+        let player = AVPlayer()
+        var closed = false
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+        sut.beginRestoration()
+        sut.signalRestorationComplete()
+
+        // AVKit reports the stop after the restore completion handler ran.
+        sut.pipDidStop()
+
+        XCTAssertFalse(closed)
+        XCTAssertIdentical(sut.pipPlayer, player)
+    }
+
+    func testPipDidStop_afterFailedRestore_closesTheVideo() {
+        var closed = false
+        sut.pipDidStart(
+            player: AVPlayer(), item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+        // Fails here because a unit test has no window to present into.
+        sut.requestRestoreUI { _ in }
+
+        sut.pipDidStop()
+
+        XCTAssertTrue(closed)
+        XCTAssertNil(sut.pipPlayer)
+    }
+
+    // MARK: - One Video At A Time
+
+    func testIsInPictureInPicture_isTrueOnlyForTheHandedOffPlayer() {
+        let player = AVPlayer()
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate
+        )
+
+        XCTAssertTrue(sut.isInPictureInPicture(player))
+        XCTAssertFalse(sut.isInPictureInPicture(AVPlayer()))
+        XCTAssertFalse(sut.isInPictureInPicture(nil))
+    }
+
+    func testEndSessionStopsTheVideoInPictureInPicture() {
+        let player = RestorationPlayer(status: .playing)
+        let controller = AVPlayerViewController()
+        controller.player = player
+        var closed = false
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(), controller: controller, delegate: mockDelegate,
+            onClosed: {
+                closed = true
+                return nil
+            }
+        )
+
+        sut.endSession()
+
+        XCTAssertTrue(closed)
+        XCTAssertNil(controller.player, "Detaching the player closes the Picture in Picture window")
+        XCTAssertNil(sut.pipPlayer)
+        XCTAssertFalse(sut.isPiPActive)
+    }
+
+    // MARK: - Interruption Tests
+
+    func testInterruptionEndLeavesAPausedVideoPaused() {
+        let player = RestorationPlayer(status: .paused)
+        startPiP(player)
+
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 0)
+    }
+
+    func testInterruptionEndResumesAPlayingVideo() {
+        let player = RestorationPlayer(status: .playing)
+        startPiP(player)
+
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 1)
+    }
+
+    func testInterruptionEndResumesAVideoTheSystemPausedFirst() {
+        let player = RestorationPlayer(status: .paused)
+        startPiP(player)
+
+        sut.handleRateChange(of: ObjectIdentifier(player), reason: .audioSessionInterrupted)
+        interrupt()
+        endInterruption()
+
+        XCTAssertEqual(player.playCalls, 1)
+    }
+
+    private func startPiP(_ player: AVPlayer) {
+        sut.pipDidStart(
+            player: player, item: createTestMediaItem(),
+            controller: AVPlayerViewController(), delegate: mockDelegate
+        )
+    }
+
+    private func interrupt() {
+        sut.handleAudioSessionInterruption(
+            typeValue: AVAudioSession.InterruptionType.began.rawValue, optionsValue: nil
+        )
+    }
+
+    private func endInterruption() {
+        sut.handleAudioSessionInterruption(
+            typeValue: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsValue: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+    }
+
     // MARK: - Restore UI Flow Tests
 
     func testRequestRestoreUI_withController_setsIsRestoring() {

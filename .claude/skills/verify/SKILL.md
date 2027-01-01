@@ -9,10 +9,16 @@ For Jellyfin SDK changes, run the `JellyfinClientTests` and `PlaybackClientTests
 
 For PiP restoration changes, run `.claude/skills/verify/scripts/pip-tests.sh SIMULATOR_RUNTIME_IDENTIFIER`. The script creates and deletes its own simulator and test project. It compiles the real manager and covers paused, buffering, and playing restoration plus artwork callback isolation without launching the app or loading media URLs.
 
+For player session changes such as retry and stop reports, run `LibraryFeatureTests/PlaybackSessionTests`
+and `LibraryFeatureTests/OfflinePlaybackProgressTests` through required CI or on a disposable simulator.
+The session tests stub the Jellyfin server and stream a local silent file; they do not verify live playback.
+Never await a seek on a failed `AVPlayerItem` in a test: it does not complete.
+Apple TV error screens need a tvOS build and a remote-driven check.
+
 1. Check `git status --short`. Preserve unrelated changes and peer worktrees.
 2. Run [scripts/search-tests.sh](scripts/search-tests.sh) for library-search changes. It compiles the real search model, Jellyfin media types, and regression tests in a disposable macOS Swift package. It does not launch the app or access credentials, preferences, or CloudKit. Requires macOS and the Xcode Swift toolchain. This checks model behavior, not SwiftUI integration.
    For offline downloads, run [scripts/offline-tests.sh](scripts/offline-tests.sh). It checks download feedback-state error capture and clearing, request cellular policies, HTTP response handling, stored playback destinations, and progress persistence and synchronization using real sources, temporary files, and in-memory SwiftData. Sessions are injected and never start real transfers. Native player integration remains in `LibraryFeatureTests/OfflinePlaybackProgressTests` and requires the isolated simulator procedure below.
-   For Jellyfin client or offline sync changes, run [scripts/library-sync-tests.sh](scripts/library-sync-tests.sh). It runs `JellyfinClientTests` and `OfflineSyncTests` in a disposable macOS package with in-memory SwiftData and URLProtocol fixtures, including library pages larger than the sync limit. It resolves the Jellyfin SDK, Get, and Kingfisher; set `SEER_VERIFY_SCRATCH` and `SEER_VERIFY_CACHE` to reuse the build and package cache.
+   For Jellyfin client or offline sync changes, run [scripts/library-sync-tests.sh](scripts/library-sync-tests.sh). It runs `JellyfinClientTests`, `OfflineSyncTests`, and the library and series view model tests (`LibraryLoadingTests`, `SeriesLoadingTests`) in a disposable macOS package with in-memory SwiftData, [fixture credentials](fixtures/LibraryDependencies.swift), and URLProtocol fixtures. It covers library pages larger than the sync limit, overlapping grid queries, the cached-data notice when a home section fails to load, season and episode paging, and the series cache sync across a server switch. It resolves the Jellyfin SDK, Get, and Kingfisher; set `SEER_VERIFY_SCRATCH` and `SEER_VERIFY_CACHE` to reuse the build and package cache.
 3. Run [scripts/request-tests.sh](scripts/request-tests.sh) for request-loading changes. It compiles the real request view model, API models, scheduler, and SwiftData cache model in a disposable macOS package. The [AppState fixture](fixtures/RequestDependencies.swift) and [API fixture](fixtures/RequestService.swift) prevent credentials, preferences, CloudKit, and network access. Continuation-controlled tests cover stale server/filter/sort responses, refresh/pagination ownership, and actions on obsolete rows.
 4. Use the versions and checksums in `scripts/swift-tools.lock`. Run `./scripts/swift-tools swiftlint lint --strict --no-cache` and `./scripts/swift-tools swiftformat --lint . --cache ignore`. Compare failures with the baseline. Format only changed files.
 5. Run `openspec validate library-search-settings --strict` when changing that spec. For other changes, validate their change name.
@@ -25,7 +31,9 @@ For download changes, run `DownloadClientTests/DownloadRegressionTests` and
 `LibraryFeatureTests/EpisodeDownloadActionTests` on the disposable simulator.
 They cover episode retry and cancellation actions, unknown content lengths, and
 completed file sizes. `DownloadClientTests/DownloadNetworkPolicyTests` covers which network
-paths the WiFi-only setting allows. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
+paths the WiFi-only setting allows.
+`DownloadClientTests/DownloadCompletenessTests` covers rejecting transcodes that end early,
+using a small fragmented MP4 fixture. Keep download fixtures on an ephemeral URLSession with a request trap, in-memory SwiftData, and temporary
 storage. Do not instantiate the production background session in these fixtures.
 
 For download notifications or background relaunch changes, also run
@@ -35,6 +43,8 @@ For download notifications or background relaunch changes, also run
 waiting for finalization and its timeout, preferences on a cold launch, and awaited Retry and
 Cancel. They do not cover the launch wiring in `SeerApp.init` or a real background relaunch,
 which need a signed build on a device.
+`DownloadClientTests/DownloadRelaunchRecoveryTests` covers launch recovery running before a
+finished task's completion event arrives.
 
 For server URL resolution changes, run [scripts/server-url-tests.sh](scripts/server-url-tests.sh). It runs the real resolver, SwiftData configuration, and resolver tests in a disposable macOS package with stubbed Wi-Fi and reachability. It does not access app data, credentials, or live servers. This checks resolution and cache behavior; verify the browsing connection gate separately on an isolated simulator.
 

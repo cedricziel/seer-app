@@ -81,6 +81,10 @@ public final class DownloadManager {
     /// finalize the same download; the second caller must bail out.
     var finalizingDownloadIDs: Set<UUID> = []
 
+    /// Tasks that left the session before their completion event arrived. Their
+    /// rows were restarted, so the event can no longer find them in the store.
+    var tasksAwaitingCompletion: [Int: UUID] = [:]
+
     /// `UserDefaults` key the download settings screen writes the WiFi-only toggle to
     public static let wifiOnlyUserDefaultsKey = "wifiOnlyDownloads"
 
@@ -230,10 +234,17 @@ public final class DownloadManager {
                     // (background relaunch, crash). Finish it instead of
                     // throwing the bytes away and starting over.
                     await finalizeDownload(downloadID: download.id, tempFileURL: pendingFile)
-                } else {
-                    // Task not running, reset to pending and re-enqueue
-                    try? await store.updateState(downloadID: download.id, state: .pending)
-                    await queue.enqueue(download.id)
+                } else if !finalizingDownloadIDs.contains(download.id) {
+                    // Task not running, but its completion event may still be on the way
+                    if let taskID = download.taskIdentifier {
+                        tasksAwaitingCompletion[taskID] = download.id
+                    }
+                    let wasReset = try? await store.resetInterruptedDownload(
+                        downloadID: download.id, taskIdentifier: download.taskIdentifier
+                    )
+                    if wasReset == true {
+                        await queue.enqueue(download.id)
+                    }
                 }
             }
         }
@@ -515,6 +526,9 @@ public final class DownloadManager {
                 throw DownloadError.downloadFailed("No media source available")
             }
 
+            // The first source can be another version of the item, with its own runtime
+            try await store.updateRunTime(downloadID: downloadID, runTimeTicks: mediaSource.runTimeTicks)
+
             // Convert quality setting to StreamURLBuilder format
             let qualitySettings = convertQuality(download.quality)
 
@@ -610,6 +624,7 @@ public final class DownloadManager {
         case alreadyDownloaded
         case alreadyInQueue
         case downloadFailed(String)
+        case incompleteFile
         case insufficientStorage
 
         public var errorDescription: String? {
@@ -622,6 +637,8 @@ public final class DownloadManager {
                 "This item is already in the download queue"
             case let .downloadFailed(message):
                 "Download failed: \(message)"
+            case .incompleteFile:
+                "The download ended early and is incomplete. Try again."
             case .insufficientStorage:
                 "Insufficient storage space"
             }

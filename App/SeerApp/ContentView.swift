@@ -69,9 +69,11 @@ struct ContentView: View {
             NotificationCenter.default.publisher(for: AuthSessionEvent.expired)
                 .receive(on: RunLoop.main)
         ) { notification in
+            guard let fingerprint = AuthSessionEvent.credentialFingerprint(from: notification) else { return }
             appState.handleSessionExpired(
                 scope: AuthSessionEvent.scope(from: notification),
-                serverURL: AuthSessionEvent.serverURL(from: notification)
+                serverURL: AuthSessionEvent.serverURL(from: notification),
+                credentialFingerprint: fingerprint
             )
         }
         .alert(

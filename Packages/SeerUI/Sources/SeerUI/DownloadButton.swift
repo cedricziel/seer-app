@@ -4,11 +4,52 @@ import SwiftUI
 public enum DownloadButtonState: Sendable, Equatable {
     case notDownloaded
     case pending
-    case downloading(progress: Double)
+    /// `progress` is `nil` when the total size is unknown.
+    case downloading(progress: Double?, bytesDownloaded: Int64 = 0)
     case paused
     case waitingForWiFi
     case completed
     case failed
+}
+
+extension DownloadButtonState {
+    /// A transfer of unknown size cannot resume, so pausing discards what it fetched.
+    var pauseRestartsDownload: Bool {
+        if case .downloading(progress: nil, _) = self {
+            true
+        } else {
+            false
+        }
+    }
+
+    var progressText: String {
+        guard case let .downloading(progress, bytes) = self else { return "" }
+        if let progress {
+            return "\(Int(progress * 100))%"
+        }
+        return bytes > 0 ? ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : "Downloading"
+    }
+
+    var progressAccessibilityValue: String {
+        guard case let .downloading(progress, bytes) = self else { return "" }
+        if let progress {
+            return "\(Int(progress * 100)) percent complete"
+        }
+        guard bytes > 0 else { return "Size unknown" }
+        return "\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) downloaded"
+    }
+}
+
+public extension View {
+    /// Asks before pausing a download that would start over on resume.
+    func pauseRestartWarning(isPresented: Binding<Bool>, onPause: @escaping () -> Void) -> some View {
+        confirmationDialog("Pause Download?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Pause", role: .destructive, action: onPause)
+            Button("Keep Downloading", role: .cancel) {}
+        } message: {
+            Text("This download cannot resume. It will start again from the beginning.")
+        }
+    }
 }
 
 /// A styled button for downloading media with progress indication
@@ -19,6 +60,8 @@ public struct DownloadButton: View {
     public let onResume: () -> Void
     public let onCancel: () -> Void
     public let onDelete: () -> Void
+
+    @State private var isConfirmingPause = false
 
     public init(
         state: DownloadButtonState,
@@ -56,6 +99,20 @@ public struct DownloadButton: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(accessibilityHint)
+        .pauseRestartWarning(isPresented: $isConfirmingPause) {
+            // The transfer may have ended while the dialog was open
+            if case .downloading = state {
+                onPause()
+            }
+        }
+    }
+
+    private func requestPause() {
+        if state.pauseRestartsDownload {
+            isConfirmingPause = true
+        } else {
+            onPause()
+        }
     }
 
     private var primaryAction: () -> Void {
@@ -65,7 +122,7 @@ public struct DownloadButton: View {
         case .pending, .waitingForWiFi:
             {} // Disabled
         case .downloading:
-            onPause
+            requestPause
         case .paused:
             onResume
         case .completed:
@@ -83,7 +140,7 @@ public struct DownloadButton: View {
         case .pending:
             ProgressView()
                 .tint(foregroundColor)
-        case let .downloading(progress):
+        case let .downloading(progress?, _):
             ZStack {
                 Circle()
                     .stroke(lineWidth: 2)
@@ -94,6 +151,9 @@ public struct DownloadButton: View {
                     .rotationEffect(.degrees(-90))
             }
             .frame(width: 20, height: 20)
+        case .downloading:
+            ProgressView()
+                .tint(foregroundColor)
         case .paused:
             Image(systemName: "pause.circle")
         case .waitingForWiFi:
@@ -111,8 +171,8 @@ public struct DownloadButton: View {
             "Download"
         case .pending:
             "Waiting..."
-        case let .downloading(progress):
-            "\(Int(progress * 100))%"
+        case .downloading:
+            state.progressText
         case .paused:
             "Paused"
         case .waitingForWiFi:
@@ -162,7 +222,7 @@ public struct DownloadButton: View {
         case .pending, .waitingForWiFi:
             Button("Cancel", role: .destructive, action: onCancel)
         case .downloading:
-            Button("Pause", action: onPause)
+            Button("Pause", action: requestPause)
             Button("Cancel", role: .destructive, action: onCancel)
         case .paused:
             Button("Resume", action: onResume)
@@ -200,8 +260,8 @@ public struct DownloadButton: View {
             "Not downloaded"
         case .pending:
             "Waiting to start"
-        case let .downloading(progress):
-            "\(Int(progress * 100)) percent complete"
+        case .downloading:
+            state.progressAccessibilityValue
         case .paused:
             "Tap to resume"
         case .waitingForWiFi:
@@ -237,6 +297,8 @@ public struct CompactDownloadButton: View {
     public let onDownload: () -> Void
     public let onCancel: () -> Void
 
+    @State private var isConfirmingPause = false
+
     public init(
         state: DownloadButtonState,
         onTap: @escaping () -> Void
@@ -267,6 +329,12 @@ public struct CompactDownloadButton: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(accessibilityHint)
+        .pauseRestartWarning(isPresented: $isConfirmingPause) {
+            // Only a running transfer pauses; on a queued one `onCancel` removes it
+            if case .downloading = state {
+                onCancel()
+            }
+        }
     }
 
     /// In-flight states call `onCancel`, which pauses a running download and
@@ -275,6 +343,8 @@ public struct CompactDownloadButton: View {
     /// where it is confirmed first.
     public func performAction() {
         switch state {
+        case .downloading where state.pauseRestartsDownload:
+            isConfirmingPause = true
         case .downloading, .pending, .waitingForWiFi:
             onCancel()
         case .notDownloaded, .failed, .paused:
@@ -291,7 +361,7 @@ public struct CompactDownloadButton: View {
             Image(systemName: "arrow.down.circle")
         case .pending:
             ProgressView()
-        case let .downloading(progress):
+        case let .downloading(progress?, _):
             ZStack {
                 Circle()
                     .stroke(lineWidth: 2.5)
@@ -304,6 +374,12 @@ public struct CompactDownloadButton: View {
                     .frame(width: 24, height: 24)
                 Image(systemName: "pause.fill")
                     .font(.caption2)
+            }
+        case .downloading:
+            ZStack {
+                ProgressView()
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 8))
             }
         case .paused:
             Image(systemName: "pause.circle.fill")
@@ -356,8 +432,8 @@ public struct CompactDownloadButton: View {
             "Not downloaded"
         case .pending:
             "Waiting to start"
-        case let .downloading(progress):
-            "\(Int(progress * 100)) percent complete"
+        case .downloading:
+            state.progressAccessibilityValue
         case .paused:
             "Paused"
         case .waitingForWiFi:

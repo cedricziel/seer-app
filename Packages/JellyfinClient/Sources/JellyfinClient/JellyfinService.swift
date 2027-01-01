@@ -343,10 +343,10 @@ private extension JellyfinService {
         }
     }
 
-    func validateResponse(_ response: HTTPURLResponse, data: Data) throws {
+    func validateResponse(_ response: HTTPURLResponse, data: Data, token: String? = nil) throws {
         guard (200 ... 299).contains(response.statusCode) else {
             if response.statusCode == 401 {
-                AuthSessionEvent.postExpired(scope: .jellyfin, serverURL: serverURL)
+                AuthSessionEvent.postExpired(scope: .jellyfin, serverURL: serverURL, credential: token)
                 throw JellyfinError.unauthorized
             }
             throw JellyfinError.serverError(response.statusCode, String(data: data, encoding: .utf8))
@@ -354,14 +354,16 @@ private extension JellyfinService {
     }
 
     func decode<T: Decodable>(_ type: T.Type, from request: Request<some Any>) async throws -> T {
+        let token = accessToken
         let (data, response) = try await performRequest(request)
-        try validateResponse(response, data: data)
+        try validateResponse(response, data: data, token: token)
         return try decoder.decode(type, from: data)
     }
 
     func send(_ request: Request<some Any>) async throws {
+        let token = accessToken
         let (data, response) = try await performRequest(request)
-        try validateResponse(response, data: data)
+        try validateResponse(response, data: data, token: token)
     }
 }
 

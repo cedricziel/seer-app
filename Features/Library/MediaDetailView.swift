@@ -34,8 +34,6 @@ struct MediaDetailView: View {
     @State var showPlayer: Bool = false
     @State var selectedEpisodeForPlayback: MediaItem?
     @State var downloadFeedback = DownloadActionFeedback()
-    @State var downloadState: DownloadButtonState = .notDownloaded
-    @State var episodeDownloadStates: [String: DownloadButtonState] = [:]
     @State var selectedEpisodeForDetail: MediaItem?
     @State var showEpisodeDetail: Bool = false
     @State private var detailedItem: MediaItem?
@@ -157,7 +155,7 @@ struct MediaDetailView: View {
             EpisodeDetailSheet(
                 episode: episode,
                 imageURL: viewModel.imageURL(for: episode, type: .primary),
-                downloadState: episodeDownloadStates[episode.id] ?? .notDownloaded,
+                downloadState: downloadStateFor(itemID: episode.id),
                 onPlay: {
                     showEpisodeDetail = false
                     selectedEpisodeForPlayback = episode

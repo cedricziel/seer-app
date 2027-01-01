@@ -6,7 +6,7 @@ import OSLog
 import SeerCore
 
 /// Installs production implementations for the App Intent test seams.
-/// Called once at app launch from `SeerApp.setupServices()`. Replaces
+/// Called once at app launch from `SeerApp.init()`. Replaces
 /// the default closures that throw `serverNotReachable` with real
 /// service-backed implementations.
 ///

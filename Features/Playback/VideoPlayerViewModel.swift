@@ -34,8 +34,12 @@ public final class VideoPlayerViewModel {
     private let item: MediaItem
     private let appState: AppState
     private var playbackService: PlaybackService?
+    private let audioSession: PlaybackAudioSession
     private var streamInfo: StreamInfo?
     private var playbackState: PlaybackState?
+    private var requestedStartTicks: Int64 = 0
+    /// Overrides the stored download position while a retry reloads.
+    private var retryPositionTicks: Int64?
     private var isPlayingOffline: Bool = false
     private let playbackServerID: String?
     private let requiresDownloadedFile: Bool
@@ -76,8 +80,11 @@ public final class VideoPlayerViewModel {
         startPositionTicks _: Int64 = 0,
         existingPlayer: AVPlayer? = nil,
         downloadManager: (any DownloadPlaybackManaging)? = nil,
-        downloadServerID: String? = nil
+        downloadServerID: String? = nil,
+        sessionConfiguration: URLSessionConfiguration? = nil,
+        audioSession: PlaybackAudioSession = .shared
     ) {
+        self.audioSession = audioSession
         self.item = item
         self.appState = appState
         self.downloadManager = downloadManager
@@ -90,7 +97,7 @@ public final class VideoPlayerViewModel {
             isReady = true
             isBuffering = false
             hasReportedStart = true
-            setupAudioSession()
+            audioSession.activate(for: self)
             Self.configureForExternalPlayback(existingPlayer)
             observePlayer(existingPlayer)
             updateNowPlayingInfo(player: existingPlayer)
@@ -116,7 +123,8 @@ public final class VideoPlayerViewModel {
                 serverURL: serverURL,
                 accessToken: accessToken,
                 userID: userID,
-                deviceID: deviceID
+                deviceID: deviceID,
+                sessionConfiguration: sessionConfiguration
             )
         }
     }
@@ -132,11 +140,30 @@ public final class VideoPlayerViewModel {
     /// before the stream is ready; otherwise playback would start invisibly
     /// in the background.
     func loadAndPlay(startPositionTicks: Int64 = 0) {
+        retryPositionTicks = nil
+        startLoad(startPositionTicks: startPositionTicks)
+    }
+
+    /// Reload after a failure, from where playback broke off.
+    func retry() {
+        let resumeTicks = playbackState?.positionTicks ?? requestedStartTicks
+        let stopReport = reportPlaybackStopped()
+        playbackState = nil
+        teardownPlayer()
+        errorMessage = nil
+        isBuffering = true
+        retryPositionTicks = resumeTicks
+        startLoad(startPositionTicks: resumeTicks, after: stopReport)
+    }
+
+    private func startLoad(startPositionTicks: Int64, after stopReport: Task<Void, Never>? = nil) {
         loadTask?.cancel()
         isStopped = false
         loadGeneration += 1
         loadTask = Task { [weak self] in
-            guard let self else { return }
+            // The server should see the old session end before the new one starts.
+            await stopReport?.waitBriefly()
+            guard let self, !Task.isCancelled, !isStopped else { return }
             await loadMedia(startPositionTicks: startPositionTicks)
             guard !Task.isCancelled, !isStopped, isReady, errorMessage == nil else { return }
             play()
@@ -146,14 +173,21 @@ public final class VideoPlayerViewModel {
     /// Load the media and prepare for playback
     func loadMedia(startPositionTicks: Int64 = 0) async {
         let generation = loadGeneration
-        setupAudioSession()
+        // Releases this player first, so that ending the session below cannot stop this load.
+        teardownPlayer()
+        // Joins the audio session first, so that ending another player never leaves it empty.
+        audioSession.activate(for: self)
+        // Only one video plays: report one still in Picture in Picture as stopped first.
+        await PiPPlaybackManager.shared.endSession()?.waitBriefly()
+        guard isCurrentLoad(generation) else { return }
         isBuffering = true
         errorMessage = nil
         isReady = false
         hasReportedStart = false
         isPlayingOffline = false
         offlineDownloadID = nil
-        teardownPlayer()
+        playbackState = nil
+        requestedStartTicks = startPositionTicks
 
         // Check for local downloaded file first
         let download = await getLocalDownload()
@@ -161,9 +195,10 @@ public final class VideoPlayerViewModel {
         if let download {
             offlineDownloadID = download.record.id
             offlineIsWatched = download.record.isWatched
-            let resumeTicks = download.record.lastPlayedDate == nil
+            let storedTicks = download.record.lastPlayedDate == nil
                 ? startPositionTicks
                 : (download.record.isWatched ? 0 : download.record.playbackPositionTicks)
+            let resumeTicks = retryPositionTicks ?? storedTicks
             await loadFromLocalFile(url: download.url, startPositionTicks: resumeTicks, generation: generation)
             return
         }
@@ -393,16 +428,20 @@ public final class VideoPlayerViewModel {
     }
 
     /// Stop playback and clean up. Safe to call more than once.
-    func stop() {
-        guard !isStopped else { return }
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
+        guard !isStopped else { return nil }
         isStopped = true
         loadGeneration += 1
         loadTask?.cancel()
         loadTask = nil
-        reportPlaybackStopped()
+        let stopReport = reportPlaybackStopped()
         stopProgressReporting()
         controlsHideTask?.cancel()
         teardownPlayer()
+        PiPPlaybackManager.shared.clearNowPlayingInfo(for: self)
+        audioSession.deactivate(for: self)
+        return stopReport
     }
 
     /// Detach observers from the current player and release it. Called before
@@ -415,22 +454,14 @@ public final class VideoPlayerViewModel {
         timeObserver = nil
         cancellables.removeAll()
         player?.pause()
+        if let player {
+            PiPPlaybackManager.shared.releaseSession(of: player)
+        }
         player = nil
         isPlaying = false
     }
 
     // MARK: - Private Methods
-
-    private func setupAudioSession() {
-        #if os(iOS) || os(tvOS)
-            do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                try AVAudioSession.sharedInstance().setActive(true)
-            } catch {
-                // Audio session setup failed, playback may not work in background
-            }
-        #endif
-    }
 
     /// Enables AirPlay / external-screen playback on the given player. iOS only;
     /// `AVRoutePickerView` and external-display playback are not available on tvOS.
@@ -476,7 +507,8 @@ public final class VideoPlayerViewModel {
             duration: durationSeconds,
             elapsed: elapsed,
             rate: player.rate,
-            imageURL: imageURL
+            imageURL: imageURL,
+            owner: self
         )
     }
 
@@ -515,6 +547,8 @@ public final class VideoPlayerViewModel {
     }
 
     private func handleTimeUpdate(_ time: CMTime) {
+        // A loading or failed item reports 0, which must not replace the last known position.
+        guard player?.currentItem?.status == .readyToPlay else { return }
         let seconds = time.seconds
         if seconds.isFinite {
             currentTime = seconds
@@ -569,21 +603,6 @@ public final class VideoPlayerViewModel {
         }
         errorMessage = PlaybackFailureMessage.message(for: playerError)
         isBuffering = false
-    }
-
-    private func logPlaybackError(_ error: Error?, stage: String) {
-        var current = error as NSError?
-        for depth in 0 ..< 8 {
-            guard let failure = current else { break }
-            logger
-                .error(
-                    """
-                    Playback failure: stage=\(stage, privacy: .public), depth=\(depth), \
-                    domain=\(failure.domain, privacy: .public), code=\(failure.code)
-                    """
-                )
-            current = failure.userInfo[NSUnderlyingErrorKey] as? NSError
-        }
     }
 
     private func scheduleControlsHide() {
@@ -673,14 +692,55 @@ public final class VideoPlayerViewModel {
         }
     }
 
-    private func reportPlaybackStopped() {
+    /// Returns the pending report so a retry can wait for it.
+    @discardableResult
+    private func reportPlaybackStopped() -> Task<Void, Never>? {
         if isPlayingOffline {
             saveLocalProgress()
-            return
+            return localProgressSaveTask
         }
-        guard let state = playbackState, let service = playbackService else { return }
-        Task {
+        guard let state = playbackState, let service = playbackService else { return nil }
+        return Task {
             try? await service.reportPlaybackStopped(state: state)
+        }
+    }
+}
+
+// MARK: - Stop Reports
+
+private extension Task where Success == Void, Failure == Never {
+    /// Waits a few seconds at most, so an unreachable server cannot hold up playback.
+    /// The task keeps running.
+    func waitBriefly() async {
+        let (finished, continuation) = AsyncStream.makeStream(of: Void.self)
+        Task<Void, Never> {
+            await value
+            continuation.finish()
+        }
+        let limit = Task<Void, Never> {
+            try? await Task<Never, Never>.sleep(for: .seconds(3))
+            continuation.finish()
+        }
+        for await _ in finished {}
+        limit.cancel()
+    }
+}
+
+// MARK: - Diagnostics
+
+private extension VideoPlayerViewModel {
+    func logPlaybackError(_ error: Error?, stage: String) {
+        var current = error as NSError?
+        for depth in 0 ..< 8 {
+            guard let failure = current else { break }
+            logger
+                .error(
+                    """
+                    Playback failure: stage=\(stage, privacy: .public), depth=\(depth), \
+                    domain=\(failure.domain, privacy: .public), code=\(failure.code)
+                    """
+                )
+            current = failure.userInfo[NSUnderlyingErrorKey] as? NSError
         }
     }
 }
