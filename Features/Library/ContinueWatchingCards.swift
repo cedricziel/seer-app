@@ -25,6 +25,13 @@ struct ContinueWatchingHeroCard: View {
     var contextMenuConfig: MediaContextMenuConfig?
     var contextMenuActions: MediaContextMenuActions?
 
+    /// Below this the text column is too narrow to share a row with the buttons.
+    @ScaledMetric(relativeTo: .title3) private var minimumTextWidth: CGFloat = 160
+
+    /// Keeps white text at 4.5:1 or better, even over white artwork.
+    private static let scrimOpacity = 0.68
+    private static let scrimFadeHeight: CGFloat = 40
+
     private var isDimmed: Bool {
         showOfflineDimming && !isDownloaded
     }
@@ -42,16 +49,25 @@ struct ContinueWatchingHeroCard: View {
             Color.clear.aspectRatio(16 / 9, contentMode: .fit)
             VStack(alignment: .leading, spacing: 12) {
                 downloadedPillIfNeeded
-                captionBlock
-                HStack {
-                    Spacer(minLength: 0)
-                    resumeButton
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: 12) {
+                        captionBlock
+                            .frame(idealWidth: minimumTextWidth, maxWidth: .infinity, alignment: .leading)
+                        resumeButton
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        captionBlock
+                        resumeButton.frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
             }
-            .padding(16)
+            .padding([.horizontal, .bottom], 16)
+            .padding(.top, Self.scrimFadeHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { scrim }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .background { backdrop.overlay(scrim) }
+        .background { backdrop }
         .overlay(alignment: .bottom) { progressBar }
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -72,8 +88,17 @@ struct ContinueWatchingHeroCard: View {
         }
     }
 
+    /// Fades in above the text, then stays solid behind it however tall it grows.
     private var scrim: some View {
-        LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom)
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [.clear, .black.opacity(Self.scrimOpacity)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: Self.scrimFadeHeight)
+            Color.black.opacity(Self.scrimOpacity)
+        }
     }
 
     private var captionBlock: some View {
