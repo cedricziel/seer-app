@@ -22,6 +22,7 @@ struct ContinueWatchingHeroCard: View {
     /// dimming + badge rule for this card.
     let showOfflineDimming: Bool
     let onResume: () -> Void
+    let onShowDetails: () -> Void
     var contextMenuConfig: MediaContextMenuConfig?
     var contextMenuActions: MediaContextMenuActions?
 
@@ -53,27 +54,40 @@ struct ContinueWatchingHeroCard: View {
                     HStack(alignment: .bottom, spacing: 12) {
                         captionBlock
                             .frame(idealWidth: minimumTextWidth, maxWidth: .infinity, alignment: .leading)
-                        resumeButton
+                        actions
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         captionBlock
-                        resumeButton.frame(maxWidth: .infinity, alignment: .trailing)
+                        actions.frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
             }
             .padding([.horizontal, .bottom], 16)
             .padding(.top, Self.scrimFadeHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { scrim }
+            .background { scrim.allowsHitTesting(false) }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .background { backdrop }
-        .overlay(alignment: .bottom) { progressBar }
+        .background { artworkButton }
+        .overlay(alignment: .bottom) { progressBar.allowsHitTesting(false) }
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
         .opacity(isDimmed ? 0.5 : 1)
         .modifier(OptionalContinueWatchingContextMenu(config: contextMenuConfig, actions: contextMenuActions))
+    }
+
+    /// Clicking anywhere on the artwork, text included, resumes. VoiceOver
+    /// skips it in favour of the labelled Resume button.
+    private var artworkButton: some View {
+        Button(action: onResume) {
+            backdrop
+                .allowsHitTesting(false)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDimmed)
+        .accessibilityHidden(true)
     }
 
     private var backdrop: some View {
@@ -118,6 +132,35 @@ struct ContinueWatchingHeroCard: View {
                     .foregroundStyle(.white.opacity(0.85))
             }
         }
+        .allowsHitTesting(false)
+    }
+
+    private var actions: some View {
+        // Stacks at accessibility sizes, where sharing a row would wrap "Resume".
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                detailsButton
+                resumeButton
+            }
+            VStack(alignment: .trailing, spacing: 12) {
+                detailsButton
+                resumeButton
+            }
+        }
+    }
+
+    private var detailsButton: some View {
+        Button(action: onShowDetails) {
+            Image(systemName: "info")
+                // Fixed, so the glyph stays inside its circle at accessibility sizes.
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.white.opacity(0.2)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Details")
     }
 
     private var resumeButton: some View {
@@ -163,6 +206,9 @@ struct ContinueWatchingLandscapeCard: View {
     let progress: Double?
     let isDownloaded: Bool
     let showOfflineDimming: Bool
+    let onResume: () -> Void
+    /// Unused on tvOS, where the whole card is one button that resumes.
+    let onShowDetails: () -> Void
     var contextMenuConfig: MediaContextMenuConfig?
     var contextMenuActions: MediaContextMenuActions?
 
@@ -187,8 +233,40 @@ struct ContinueWatchingLandscapeCard: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+            Button(action: onResume) {
+                card {
+                    thumbnail
+                    titleBlock
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(isDimmed)
+        #else
+            card {
+                Button(action: onResume) { thumbnail }
+                    .buttonStyle(.plain)
+                    .disabled(isDimmed)
+                    .accessibilityLabel("Resume \(title)")
+                    .accessibilityValue(showDownloadBadge ? "Downloaded" : "")
+                Button(action: onShowDetails) {
+                    titleBlock.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows details")
+            }
+        #endif
+    }
+
+    private func card(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6, content: content)
+            .frame(width: Self.cardSize.width, alignment: .leading)
+            .opacity(isDimmed ? 0.5 : 1)
+            .modifier(OptionalContinueWatchingContextMenu(config: contextMenuConfig, actions: contextMenuActions))
+    }
+
+    private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            thumbnail
             Text(title)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.primary)
@@ -201,14 +279,15 @@ struct ContinueWatchingLandscapeCard: View {
             }
         }
         .frame(width: Self.cardSize.width, alignment: .leading)
-        .opacity(isDimmed ? 0.5 : 1)
-        .modifier(OptionalContinueWatchingContextMenu(config: contextMenuConfig, actions: contextMenuActions))
     }
 
     private var thumbnail: some View {
         image
+            // A poster-shaped fallback overflows the frame and would take the text's clicks.
+            .allowsHitTesting(false)
             .frame(width: Self.cardSize.width, height: Self.cardSize.height)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
             .watchProgress(progress, height: Self.progressHeight)
             .overlay(alignment: .bottomTrailing) { playGlyph }
             .overlay(alignment: .topTrailing) { downloadBadgeIfNeeded }
@@ -282,7 +361,8 @@ private extension Color {
                 progress: 0.4,
                 isDownloaded: false,
                 showOfflineDimming: false,
-                onResume: {}
+                onResume: {},
+                onShowDetails: {}
             )
             .padding(.horizontal)
 
@@ -294,7 +374,9 @@ private extension Color {
                         imageURL: nil,
                         progress: 0.7,
                         isDownloaded: true,
-                        showOfflineDimming: true
+                        showOfflineDimming: true,
+                        onResume: {},
+                        onShowDetails: {}
                     )
                 }
                 .padding(.horizontal)

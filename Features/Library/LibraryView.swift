@@ -305,35 +305,40 @@ private struct LibraryContentView: View {
     }
 
     private func heroCard(for item: MediaItem) -> some View {
-        ContinueWatchingHeroCard(
+        let downloaded = offlineDimmingEnabled && isItemDownloaded(item)
+        // Offline, only downloaded items can play.
+        let canPlay = !offlineDimmingEnabled || downloaded
+        return ContinueWatchingHeroCard(
             caption: episodeCaption(for: item),
             title: item.name,
             subtitle: heroSubtitle(for: item),
             imageURL: continueWatchingImageURL(for: item),
             progress: progressFraction(for: item),
-            isDownloaded: offlineDimmingEnabled ? isItemDownloaded(item) : false,
+            isDownloaded: downloaded,
             showOfflineDimming: offlineDimmingEnabled,
             onResume: { selectedItemForPlayback = item },
-            contextMenuConfig: contextMenuConfig(for: item, canPlay: true, showDetails: true),
-            contextMenuActions: contextMenuActions(for: item, canPlay: true)
+            onShowDetails: { showDetails(for: item) },
+            contextMenuConfig: contextMenuConfig(for: item, canPlay: canPlay, showDetails: true),
+            contextMenuActions: contextMenuActions(for: item, canPlay: canPlay)
         )
     }
 
     private func landscapeCard(for item: MediaItem) -> some View {
-        Button { selectedItemForPlayback = item } label: {
-            ContinueWatchingLandscapeCard(
-                title: item.name,
-                subtitle: landscapeSubtitle(for: item),
-                imageURL: continueWatchingImageURL(for: item),
-                progress: progressFraction(for: item),
-                isDownloaded: offlineDimmingEnabled ? isItemDownloaded(item) : false,
-                showOfflineDimming: offlineDimmingEnabled,
-                contextMenuConfig: contextMenuConfig(for: item, canPlay: true, showDetails: true),
-                contextMenuActions: contextMenuActions(for: item, canPlay: true)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(offlineDimmingEnabled && !isItemDownloaded(item))
+        let downloaded = offlineDimmingEnabled && isItemDownloaded(item)
+        // Offline, only downloaded items can play.
+        let canPlay = !offlineDimmingEnabled || downloaded
+        return ContinueWatchingLandscapeCard(
+            title: item.name,
+            subtitle: landscapeSubtitle(for: item),
+            imageURL: continueWatchingImageURL(for: item),
+            progress: progressFraction(for: item),
+            isDownloaded: downloaded,
+            showOfflineDimming: offlineDimmingEnabled,
+            onResume: { selectedItemForPlayback = item },
+            onShowDetails: { showDetails(for: item) },
+            contextMenuConfig: contextMenuConfig(for: item, canPlay: canPlay, showDetails: true),
+            contextMenuActions: contextMenuActions(for: item, canPlay: canPlay)
+        )
     }
 
     private func continueWatchingImageURL(for item: MediaItem) -> URL? {
