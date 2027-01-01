@@ -37,14 +37,13 @@ for tile and toolbar density.
   the bottom tab bar becomes a collapsible floating sidebar. Compact width
   is unchanged — iPhone keeps the bottom tabs.
 - **`LibraryView`, `DiscoverView`, `RequestsView` adopt
-  `NavigationSplitView`** with three columns (`.balanced`) on regular
-  width, falling back to `NavigationStack` on compact width. Detail-column
+  `NavigationSplitView`** (`.balanced`) on regular width (Library as a
+  library sidebar and content, the others with a detail column), falling back to `NavigationStack` on compact width. Detail-column
   content uses the existing `MediaDetailView` body without modal
   presentation.
-- **Detail navigation reshape**: `LibraryView` today opens
-  `MediaDetailView` via `NavigationLink` inside the stack. On iPad the
-  `selectedItemID: MediaItem.ID?` becomes `@State` driving the detail
-  column; `fullScreenCover(item:)` for inline playback is preserved on
+- **Detail navigation reshape**: `LibraryView` opens `MediaDetailView`
+  via `NavigationLink` inside the stack, on every width. Discover and
+  Requests drive a detail column on iPad; `fullScreenCover(item:)` for inline playback is preserved on
   both platforms (player remains modal in this proposal — Proposal 3
   detaches it).
 - **Server management surfaces from the sidebar root** as a separate
@@ -71,28 +70,10 @@ Tabs collapsed to initials to fit (Lib/Disc/Srch/DLs/Reqs).
 
 ### Library
 
-```
-  iPhone compact (unchanged)         iPad regular (after)
-  ─────────────────────              ──────────────────────────────────
-
-  ┌────────────────────┐             ┌──────┬──────────┬─────────────┐
-  │ Library      🔍 ⚙ │             │ ☰    │ Library  │ Movie Title │
-  │                    │             │      │  🔍 ⚙   │ ─────────── │
-  │ Continue Watching  │             │ Lib  │ Cont. W. │ ┌─────────┐ │
-  │ ▢ ▢ ▢ ▢           │             │ Disc │ ▢▢▢▢▢   │ │ poster  │ │
-  │                    │             │ Srch │          │ └─────────┘ │
-  │ Latest Movies      │             │ DLs  │ Latest   │             │
-  │ ▢ ▢ ▢ ▢           │             │ Reqs │ ▢▢▢▢▢▢▢ │ 2024 · 2h08 │
-  │                    │             │      │ ▢▢▢▢▢▢▢ │ Action      │
-  │ TV Shows           │             │ ╌╌╌╌ │          │ [▶ Play]    │
-  │ ▢ ▢ ▢ ▢           │             │ Srvr │ TV       │ [⤓ Get]     │
-  │                    │             │      │ ▢▢▢▢▢▢▢ │             │
-  ├────────────────────┤             │      │ ▢▢▢▢▢▢▢ │ Synopsis... │
-  │ Lib Dis Srch DL Rq │             │      │          │             │
-  └────────────────────┘             └──────┴──────────┴─────────────┘
-  push to detail                     tap tile → detail column
-  140pt grid tiles                   ≥180pt grid, 5–8 columns
-```
+Library does not follow the three-column shape above. On regular width it
+shows a sidebar with Home and the server's libraries beside one content
+column, where titles open full width. iPhone compact keeps the chip row and
+pushes detail onto the stack. See decision 7 in `design.md`.
 
 ### Discover
 
@@ -249,10 +230,10 @@ Tabs collapsed to initials to fit (Lib/Disc/Srch/DLs/Reqs).
 - `App/SeerApp/ContentView.swift` — `MainTabView` adds
   `.tabViewStyle(.sidebarAdaptable)`; ContentView gains a sidebar
   destination for Servers on regular width.
-- `Features/Library/LibraryView.swift` — wrapped in `NavigationSplitView`
-  on regular; selection state hoisted to a `@State` `selectedItemID`.
+- `Features/Library/LibraryView.swift` — `NavigationSplitView` with a
+  library sidebar on regular; state in `LibraryNavigationState`.
 - `Features/Discover/DiscoverView.swift`,
-  `Features/Discover/GenreBrowseView.swift` — same pattern.
+  `Features/Discover/GenreBrowseView.swift` — list-detail split view.
 - `Features/Requests/RequestsView.swift` — same pattern; the existing
   inner sheets (request detail) become detail-column content on iPad.
 - `Features/Library/MediaDetailView.swift` — no body changes; embeds in

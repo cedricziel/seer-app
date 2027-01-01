@@ -21,9 +21,8 @@
   — covers Scenario `iPad regular width renders a sidebar`. Sidebar
   visible, five tabs, Library selected.
 - [ ] 2.3 Snapshot test: `LibraryView` on iPad Pro 13" regular landscape
-  with no selection — covers Scenario `iPad regular width Library
-  renders detail in the trailing column` (empty-state branch). Three
-  columns visible.
+  — covers Scenario `iPad regular width Library shows the sidebar`. Library
+  sidebar and home visible.
 - [ ] 2.4 Snapshot test: `LibraryView` on iPhone 17 compact portrait —
   covers Scenario `iPhone compact width Library pushes detail onto the
   stack`. `NavigationStack` chrome only, no split view.
@@ -50,6 +49,8 @@
 - [ ] 2.10 UI test: Stage Manager-style resize from regular to compact
   preserves selected tab and detail selection — covers Scenario `Stage
   Manager resize flips the layout live`.
+  On main: `LibraryNavigationStateTests` covers Library's width-change rules;
+  there is no UI test.
 - [ ] 2.11 **iPad regular landscape snapshot regression suite** — every
   primary screen in the app gets at least one iPad Pro 13" landscape
   snapshot baseline as part of this change. The new shell touches every
@@ -57,7 +58,7 @@
   snapshot each minimum; multiple where state branches are visually
   distinct):
   - `MainTabView` (covered by 2.2)
-  - `LibraryView` no-selection + with-selection (2.3 + new)
+  - `LibraryView` home + library selected + title open (2.3 + new)
   - `DiscoverView`, `GenreBrowseView`
   - `SearchView` empty state + with results
   - `RequestsView` all + pending + approved + declined filter states
@@ -98,13 +99,10 @@
 - [x] 3.3 Apply `.tabViewStyle(.sidebarAdaptable)` to `MainTabView` in
   `App/SeerApp/ContentView.swift` — makes 2.2 pass; verify 2.1 unchanged.
   On main: iOS only.
-- [ ] 3.4 Wrap `LibraryView`'s body in `NavigationSplitView` on regular
-  width using `SizeClassAdaptive`, hoist
-  `selectedItemID: MediaItem.ID?` to `@State`, render `MediaDetailView`
-  in the detail column — makes 2.3 + 2.10 pass; verify 2.4 unchanged.
-  On main, not as written: `LibraryView` has a two-column
-  `NavigationSplitView` (content and `LibraryDetailColumn`) that holds the
-  selected `MediaItem`, not its ID, and does not use `SizeClassAdaptive`.
+- [x] 3.4 Give `LibraryView` a library sidebar on regular width: a
+  two-column `NavigationSplitView` (Home and libraries, then one
+  `NavigationStack`), with the selection and path rules in
+  `LibraryNavigationState` (design decision 7) — verify 2.4 unchanged.
 - [ ] 3.5 Apply same `NavigationSplitView` pattern to `DiscoverView`
   and `GenreBrowseView`.
 - [ ] 3.6 Apply same pattern to `RequestsView` (request-detail in the
@@ -134,7 +132,7 @@
   and compact, confirm animation, selection preservation, no dropped
   frames.
 - [ ] 4.4 VoiceOver pass: sidebar entries → content → detail column
-  reading order; selection chrome announced; "Servers" destination
+  reading order (Library: tab entries → library sidebar → content); selection chrome announced; "Servers" destination
   announced from sidebar.
 - [ ] 4.5 Reduce Motion: sidebar collapse uses crossfade not slide.
 - [ ] 4.6 Increase Contrast: sidebar separator and selection chrome

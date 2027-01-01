@@ -112,10 +112,10 @@ the same path as tap).
 
 - **WHEN** the user on iPad regular width landscape has keyboard focus
   on a Library tile and presses Return
-- **THEN** `MediaDetailView` for that item MUST become the active
-  detail selection (per Proposal `ipad-navigation-shell` Requirement
-  `Primary list surfaces use NavigationSplitView on regular width`),
-  exactly as if the tile had been tapped
+- **THEN** `MediaDetailView` for that item MUST be pushed in the content
+  column (per Proposal `ipad-navigation-shell` Requirement `Library browses
+  libraries from a sidebar on regular width`), exactly as if the tile had
+  been tapped
 
 ### Requirement: Menu-bar Commands surface system shortcuts
 
