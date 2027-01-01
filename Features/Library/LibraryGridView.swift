@@ -150,6 +150,11 @@ struct LibraryGridView: View {
             .background(Color.libraryGridFilterFill)
             .clipShape(Capsule())
         }
+        #if os(macOS)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        #endif
     }
 
     private func filterCapsule(label: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
