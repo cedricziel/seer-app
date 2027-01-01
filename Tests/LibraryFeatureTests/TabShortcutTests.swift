@@ -4,6 +4,6 @@ import XCTest
 @MainActor
 final class TabShortcutTests: XCTestCase {
     func testCommandNumbersFollowTheTabBarOrder() {
-        XCTAssertEqual(MainTabView.shortcutTabs, [.library, .discover, .search, .downloads, .requests])
+        XCTAssertEqual(MainTabView.shortcutTabs, [.library, .discover, .downloads, .requests, .search])
     }
 }

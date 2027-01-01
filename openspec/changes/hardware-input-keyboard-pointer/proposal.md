@@ -33,8 +33,8 @@ keyboard access from day one.
 
 ## What Changes
 
-- **Tab cycling**: ⌘1–⌘5 select Library / Discover / Search / Downloads /
-  Requests respectively. Hosted via a shared `TabSelection` observable
+- **Tab cycling**: ⌘1–⌘5 select Library / Discover / Downloads / Requests /
+  Search respectively, the order the tabs are shown in. Hosted via a shared `TabSelection` observable
   (in `SeerCore`) so commands can drive selection from outside the body.
 - **Search focus**: ⌘F focuses the `.searchable` field on the active
   surface (SearchView, LibraryView genre filter, etc.). Implemented via
@@ -108,9 +108,9 @@ rings, hover lifts, and menu-bar items. Diagrams show the chrome only.
                              ┌──────────────┐
                              │ Library  ⌘1  │
                              │ Discover ⌘2  │
-                             │ Search   ⌘3  │
-                             │ Downloads⌘4  │
-                             │ Requests ⌘5  │
+                             │ Downloads⌘3  │
+                             │ Requests ⌘4  │
+                             │ Search   ⌘5  │
                              ├──────────────┤
                              │ Find...  ⌘F  │
                              │ Refresh  ⌘R  │

@@ -231,9 +231,10 @@ struct MainTabView: View {
             .allowsHitTesting(false)
         }
 
-        /// Command-1 to Command-5, in the order the tabs are shown.
+        /// Command-1 to Command-5, in the order the tabs are shown. iOS and macOS
+        /// show the search-role tab last, wherever it is declared.
         static let shortcutTabs: [FlowmarkURLRouter.AppTab] = [
-            .library, .discover, .search, .downloads, .requests
+            .library, .discover, .downloads, .requests, .search
         ]
 
         private static func shortcutKey(for index: Int) -> KeyEquivalent {

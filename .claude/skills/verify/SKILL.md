@@ -216,7 +216,8 @@ For Continue Watching card layout, run
 `.github/skills/verify/scripts/continue-watching-tests.sh SIMULATOR_RUNTIME_IDENTIFIER /absolute/scratch/evidence`.
 It renders the real card source at 320 points with long text at standard size and
 AX5, checks text and Resume bounds, and verifies resume taps, offline disabling,
-and downloaded badge separation. Append `before` to compare `origin/main`.
+downloaded badge separation, and that artwork taps resume while the info button and
+small-card text open details. Append `before` to compare `origin/main`.
 The disposable iOS fixture substitutes a plain image placeholder and context menu
 types. It does not exercise image loading, context menus, or live playback.
 

@@ -30,7 +30,12 @@ struct KFImage: View {
  func placeholder<Content: View>(@ViewBuilder _ content: () -> Content) -> Self { self }
  func fade(duration: Double) -> Self { self }
  func resizable() -> Self { self }
- var body: some View { Color.gray }
+ // Poster-shaped, so overflow past the card frame would steal neighbouring taps.
+ var body: some View {
+  Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 100, height: 300)).image {
+   UIColor.white.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 100, height: 300))
+  }).resizable()
+ }
 }
 struct MediaContextMenuConfig {}
 struct MediaContextMenuActions {}
@@ -39,6 +44,7 @@ extension View {
 }
 @main struct Harness: App {
  @State private var resumes = 0
+ @State private var details = 0
  var body: some Scene {
   WindowGroup {
    ScrollView {
@@ -49,9 +55,17 @@ extension View {
       subtitle: "1 hour and 12 minutes remaining in this episode",
       imageURL: nil, progress: 0.4, isDownloaded: ProcessInfo.processInfo.arguments.contains("downloaded"),
       showOfflineDimming: ProcessInfo.processInfo.arguments.contains("offline"),
-      onResume: { resumes += 1 }
+      onResume: { resumes += 1 },
+      onShowDetails: { details += 1 }
+     )
+     ContinueWatchingLandscapeCard(
+      title: "Small Card Title", subtitle: "21 min left",
+      imageURL: nil, progress: 0.7, isDownloaded: ProcessInfo.processInfo.arguments.contains("downloaded"),
+      showOfflineDimming: ProcessInfo.processInfo.arguments.contains("offline"),
+      onResume: { resumes += 1 }, onShowDetails: { details += 1 }
      )
      Text("Resumes: \(resumes)")
+     Text("Details: \(details)")
     }
     .frame(width: 320)
     .padding(.vertical, 24)
@@ -84,6 +98,36 @@ final class Flow: XCTestCase {
   XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 10))
   XCTAssertFalse(app.buttons["Resume"].isEnabled)
   XCTAssertTrue(app.staticTexts["Not downloaded"].exists)
+ }
+ @MainActor func testArtworkResumesAndTextAndInfoOpenDetails() {
+  let app = XCUIApplication(); app.launch()
+  let title = app.staticTexts["A Very Long Episode Title That Should Never Cover Resume"]
+  XCTAssertTrue(title.waitForExistence(timeout: 10))
+  // The title sits on the hero artwork, so a tap there resumes.
+  title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  expect(app, "Resumes: 1")
+  app.buttons["Details"].tap()
+  expect(app, "Details: 1")
+  app.buttons["Resume Small Card Title"].tap()
+  expect(app, "Resumes: 2")
+  app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Small Card Title'")).firstMatch.tap()
+  expect(app, "Details: 2")
+  expect(app, "Resumes: 2")
+ }
+ @MainActor func testOfflineArtworkCannotResumeButDetailsStayReachable() {
+  let app = XCUIApplication(); app.launchArguments = ["offline"]; app.launch()
+  let title = app.staticTexts["A Very Long Episode Title That Should Never Cover Resume"]
+  XCTAssertTrue(title.waitForExistence(timeout: 10))
+  title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  XCTAssertFalse(app.buttons["Resume Small Card Title"].isEnabled)
+  app.buttons["Resume Small Card Title"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  app.buttons["Details"].tap()
+  app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Small Card Title'")).firstMatch.tap()
+  expect(app, "Details: 2")
+  expect(app, "Resumes: 0")
+ }
+ @MainActor private func expect(_ app: XCUIApplication, _ text: String) {
+  XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 3), "Missing \(text)")
  }
  @MainActor private func verifyLayout(arguments: [String], name: String) {
   let app = XCUIApplication(); app.launchArguments = arguments; app.launch()

@@ -3,14 +3,15 @@
 ### Requirement: Keyboard shortcuts cycle primary tabs
 
 The application SHALL bind ⌘1 through ⌘5 to selecting the Library,
-Discover, Search, Downloads, and Requests tabs respectively. The
+Discover, Downloads, Requests, and Search tabs respectively, which is
+the order the tabs are shown in. The
 shortcut MUST be discoverable via the system menu bar on iPad (Stage
 Manager) and Mac (Catalyst / Designed-for-iPad).
 
 #### Scenario: iPad regular width keyboard shortcut switches tabs
 
 - **WHEN** the user on iPad regular width landscape with Magic Keyboard
-  attached presses ⌘3 from any surface other than Search
+  attached presses ⌘5 from any surface other than Search
 - **THEN** the active tab MUST become Search, the search field MUST
   become the focused first responder within 250ms, and the previously
   visible content MUST be unloaded per existing tab-switch semantics
@@ -127,8 +128,8 @@ Manager / full-screen) and on Mac via Catalyst / Designed-for-iPad.
 
 - **WHEN** the user on iPad regular width landscape with Magic Keyboard
   in Stage Manager opens the system menu bar
-- **THEN** the Tabs menu MUST list Library, Discover, Search, Downloads,
-  Requests with their respective ⌘1–⌘5 shortcuts visible alongside
+- **THEN** the Tabs menu MUST list Library, Discover, Downloads,
+  Requests, Search with their respective ⌘1–⌘5 shortcuts visible alongside
   each entry
 
 #### Scenario: Mac Catalyst menu bar populated
